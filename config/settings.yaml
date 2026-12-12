@@ -1,0 +1,54 @@
+# Параметры пайплайна. Всё можно менять без правки кода.
+
+pipeline:
+  max_candidates_per_run: 120      # сколько тем после префильтра отдаём LLM на скоринг
+  publish_score_min: 62            # порог публикации (0..100)
+  queue_max: 25                    # потолок очереди недоставленных тем
+  body_chars: 6000                 # сколько текста статьи отдаём модели на вход
+  excerpt_chars: 400
+  fetch_timeout: 25
+  fetch_workers: 8
+  article_body: true               # качать ли полный текст статьи (trafilatura)
+  state_seen_ttl_days: 30
+  state_seen_max: 20000
+
+dedup:
+  cluster_window_hours: 72         # окно, внутри которого одна новость считается повтором
+  title_similarity: 52             # порог сходства заголовков (токены + нечёткое сравнение)
+  slug_similarity: 0.7             # порог сходства ссылок (один слаг у разных изданий = один сюжет)
+  clusters_keep: 600
+
+llm:
+  score_model: gemini-2.5-flash-lite
+  write_model: gemini-2.5-flash
+  score_batch: 20
+  temperature_score: 0.1
+  temperature_write: 0.6
+  max_output_tokens_score: 4000
+  max_output_tokens_write: 1200
+  daily_request_cap: 400           # страховка от бесконечных ретраев на бесплатном тарифе
+  retries: 3
+  retry_backoff: [10, 30, 90]
+
+publishing:
+  tz: Europe/Moscow
+  windows: ["08:30-23:30"]         # время жизни постов (МСК); вне окон посты копятся в очереди
+  daily_max: 6                     # максимум постов в сутки
+  min_gap_minutes: 90              # минимальный интервал между постами
+  max_per_run: 1                   # сколько постов отправляем за один запуск
+  attach_images: true
+  image_max_bytes: 2500000
+  footer: ""                       # подпись канала, например "— Ti IT"
+  link_button: false               # false — ссылка текстом в конце поста
+
+fallback:
+  publish_without_llm: false       # при недоступном Gemini ничего не публикуем, ждём следующий запуск
+  alert_after_hours: 12            # если N часов нет ни одного поста — алерт админу
+
+digest:
+  enabled: true
+  title: "Дайджест суток"
+  items_max: 8
+
+logging:
+  runs_history: 40

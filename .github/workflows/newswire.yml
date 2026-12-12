@@ -1,0 +1,92 @@
+name: newswire
+
+# Основной цикл: раз в 30 минут собрать, отфильтровать, оценить и (если позволяет бюджет) опубликовать пост.
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Режим запуска"
+        required: false
+        default: "run"
+        type: choice
+        options:
+          - run
+          - dry
+          - fetch
+          - digest
+          - doctor
+          - status
+
+concurrency:
+  group: newswire
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  cycle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+      CHAT_ID: ${{ secrets.CHAT_ID }}
+      ADMIN_CHAT_ID: ${{ secrets.ADMIN_CHAT_ID }}
+      GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
+      TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+      TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+      TELEGRAM_SESSION: ${{ secrets.TELEGRAM_SESSION }}
+      TELEGRAM_PASSWORD: ${{ secrets.TELEGRAM_PASSWORD }}
+      REDDIT_CLIENT_ID: ${{ secrets.REDDIT_CLIENT_ID }}
+      REDDIT_CLIENT_SECRET: ${{ secrets.REDDIT_CLIENT_SECRET }}
+      LOG_LEVEL: INFO
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Зависимости
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Цикл
+        run: |
+          MODE="${{ github.event.inputs.mode }}"
+          case "$MODE" in
+            dry)    python -m newswire run --dry-run --preview --force ;;
+            fetch)  python -m newswire fetch --top 40 ;;
+            digest) python -m newswire digest ;;
+            doctor) python -m newswire doctor ;;
+            status) python -m newswire status -v ;;
+            *)      python -m newswire run --preview ;;
+          esac
+
+      - name: Сохранить состояние
+        if: ${{ github.event.inputs.mode == '' || github.event.inputs.mode == 'run' || github.event.inputs.mode == 'digest' }}
+        run: |
+          git config user.name "newswire-bot"
+          git config user.email "newswire-bot@users.noreply.github.com"
+          git add state/state.json || true
+          if ! git diff --cached --quiet; then
+            git commit -m "state: $(date -u +%Y-%m-%dT%H:%M:%SZ) [skip ci]"
+            git pull --rebase --autostash origin "$GITHUB_REF" || true
+            git push origin HEAD:"$GITHUB_REF_NAME"
+          else
+            echo "состояние не изменилось"
+          fi
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: run-report
+          path: preview/
+          retention-days: 7
+          if-no-files-found: ignore

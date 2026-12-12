@@ -1,0 +1,290 @@
+from __future__ import annotations
+
+import argparse
+import logging
+import sys
+import time
+from pathlib import Path
+from typing import Any
+
+import httpx
+
+from .config import STATE_DIR, load_rules, load_settings, load_sources
+from .dedup import Deduper
+from .fetch import collect
+from .llm import Gemini
+from .pipeline import missing_config, run
+from .prefilter import prefilter
+from .publish import alert, publish_one, resolve_photo
+from .report import status_text, write_preview
+from .scheduler import day_key
+from .state import State
+from .telegram_api import Telegram, TelegramError
+from .writer import write_digest, write_post
+
+log = logging.getLogger("newswire.cli")
+
+
+def _setup_logging(level: str) -> None:
+    logging.basicConfig(
+        level=getattr(logging, (level or "INFO").upper(), logging.INFO),
+        format="%(asctime)s %(levelname)-7s %(name)s: %(message)s",
+        stream=sys.stderr,
+    )
+    # httpx пишет каждую строку "HTTP Request: GET ..." — с 40 источниками это засоряет лог Actions
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    logging.getLogger("httpcore").setLevel(logging.WARNING)
+
+
+def _state(settings: Any) -> State:
+    path = Path(settings.env.get("STATE_PATH", "")) if settings.env.get("STATE_PATH") else STATE_DIR / "state.json"
+    return State.load(path)
+
+
+def _gemini(settings: Any, state: State) -> Gemini:
+    llm_cfg = settings.section("llm")
+    usage = state.llm_usage
+    return Gemini(
+        settings.api_key,
+        score_model=str(llm_cfg.get("score_model", "gemini-2.5-flash-lite")),
+        write_model=str(llm_cfg.get("write_model", "gemini-2.5-flash")),
+        daily_cap=int(llm_cfg.get("daily_request_cap", 400)),
+        retries=int(llm_cfg.get("retries", 3)),
+        backoff=list(llm_cfg.get("retry_backoff", [10, 30, 90])),
+        requests_used=int(usage.get("requests", 0)) if usage.get("day") == day_key("UTC") else 0,
+    )
+
+
+def _tg(settings: Any) -> Telegram | None:
+    return Telegram(settings.bot_token) if settings.bot_token else None
+
+
+def cmd_run(args: argparse.Namespace) -> int:
+    settings = load_settings()
+    state = _state(settings)
+    report = run(
+        state,
+        settings,
+        llm=_gemini(settings, state) if not args.no_llm else None,
+        tg=None if args.no_publish else _tg(settings),
+        chat_id="" if args.no_publish else settings.chat_id,
+        dry_run=args.dry_run,
+        kinds=args.kinds.split(",") if args.kinds else None,
+        force_publish=args.force,
+    )
+    payload = report.to_dict()
+    if not args.no_save:
+        state.add_run(payload, int(settings.get("logging.runs_history", 40)))
+        if not args.dry_run:
+            state.save()
+    print(status_text(state, payload))
+    for draft in report.drafts:
+        print("\n----- черновик -----\n" + draft)
+    if args.preview:
+        path = write_preview(payload, state)
+        print(f"\nпредпросмотр: {path}")
+    critical = [key for key in report.errors if key.startswith(("fetch:", "llm", "publish"))]
+    _maybe_stale_alert(settings, state, report.errors)
+    return 1 if critical and not args.dry_run else 0
+
+
+def _maybe_stale_alert(settings: Any, state: State, errors: dict[str, str]) -> None:
+    hours = float(settings.get("fallback.alert_after_hours", 12))
+    last = float(state.data.get("last_publish_ts", 0) or 0)
+    if last and time.time() - last > hours * 3600:
+        alert(_tg(settings), settings.admin_chat_id, f"⚠️ канал молчит {int((time.time() - last) / 3600)} ч")
+
+
+def cmd_fetch(args: argparse.Namespace) -> int:
+    """Только сбор и грубая фильтрация — показывает, что реально приходит с источников."""
+    settings = load_settings()
+    state = _state(settings)
+    collected = collect(
+        load_sources(),
+        settings.env,
+        kinds=args.kinds.split(",") if args.kinds else None,
+        only=set(args.only.split(",")) if args.only else None,
+        cursors=state.cursors,
+        timeout=float(settings.get("pipeline.fetch_timeout", 25)),
+        workers=int(settings.get("pipeline.fetch_workers", 8)),
+    )
+    items = collected.items
+    deduped = Deduper(state.clusters, state.seen, window_hours=72).process(items, time.time())
+    kept, dropped = prefilter(deduped, load_rules(), settings.section("pipeline"), time.time())
+    print(f"собрано {len(items)}, уникальных {len(deduped)}, кандидатов {len(kept)}")
+    for index, item in enumerate(kept[: args.top], start=1):
+        age = item.age_hours(time.time())
+        print(f"{index:2}. [{item.heuristic:6.1f}] {age:5.1f}ч {item.source_name[:18]:18} {item.title[:96]}")
+    if dropped:
+        print("отсев:", dropped)
+    if collected.empty:
+        print("пустые источники:", ", ".join(collected.empty))
+    if collected.errors:
+        print("ошибки:", collected.errors)
+    return 0
+
+
+def cmd_doctor(args: argparse.Namespace) -> int:
+    """Проверка окружения перед первым запуском: ключи, канал, Gemini, источники."""
+    settings = load_settings()
+    problems = missing_config(settings)
+    print("ai-newswire doctor")
+    print(f"  BOT_TOKEN: {'ok' if settings.bot_token else 'нет'}")
+    print(f"  CHAT_ID:   {settings.chat_id or 'нет'}")
+    print(f"  GOOGLE_API_KEY: {'ok' if settings.api_key else 'нет'}")
+    sources = load_sources()
+    print(f"  источники: {sources.enabled_kinds()} rss={len(sources.rss)} hn={len(sources.hn)} reddit={len(sources.reddit)}")
+    if settings.bot_token:
+        try:
+            tg = Telegram(settings.bot_token)
+            me = tg.get_me()
+            print(f"  бот: @{me.get('username')}")
+            if settings.chat_id:
+                chat = tg.check_channel(settings.chat_id)
+                print(f"  канал: {chat.get('title')} (тип {chat.get('type')}, постить можно: {chat.get('can_post_messages')})")
+        except TelegramError as exc:
+            problems.append(f"telegram: {exc}")
+            print(f"  telegram: ОШИБКА {exc}")
+    if settings.api_key:
+        state = _state(settings)
+        try:
+            data = _gemini(settings, state).json(
+                system="Отвечай строго JSON.", user='{"q":"1+1"}', task="score", max_output_tokens=64
+            )
+            print(f"  gemini: ok, ответ {data}")
+        except Exception as exc:  # noqa: BLE001
+            problems.append(f"gemini: {exc}")
+            print(f"  gemini: ОШИБКА {exc}")
+    print("  проблемы:", problems or "нет")
+    return 1 if problems else 0
+
+
+def cmd_publish(args: argparse.Namespace) -> int:
+    """Принудительно отдать одну тему из очереди прямо сейчас (мимо окон и пауз)."""
+    settings = load_settings()
+    state = _state(settings)
+    if not state.queue:
+        print("очередь пуста — сначала выполни run")
+        return 1
+    queue = state.queue
+    item = next((row for row in queue if row.uid == args.uid), queue[0]) if args.uid else queue[0]
+    llm = _gemini(settings, state)
+    with httpx.Client(timeout=20, follow_redirects=True) as client:
+        post, refusal = write_post(
+            llm, item, settings.section("llm"), settings.section("pipeline")
+        )
+        if post is None:
+            print(f"не получилось: {refusal}")
+            return 1
+        print(post.text)
+        if args.dry_run:
+            _sync(state, llm)
+            return 0
+        tg = _tg(settings)
+        if tg is None or not settings.chat_id:
+            print("нет BOT_TOKEN/CHAT_ID")
+            return 1
+        photo = resolve_photo(client, post, settings.section("publishing"))
+    publish_one(tg, state, item, post, chat_id=settings.chat_id, photo=photo, now=time.time())
+    state.set_queue([row for row in queue if row.uid != item.uid])
+    _sync(state, llm)
+    print("опубликовано")
+    return 0
+
+
+def cmd_digest(args: argparse.Namespace) -> int:
+    """Ежедневный дайджест по опубликованным за сутки темам."""
+    settings = load_settings()
+    state = _state(settings)
+    since = time.time() - float(args.hours) * 3600
+    records = [row for row in state.published if float(row.get("ts", 0)) >= since]
+    if len(records) < 3:
+        print(f"за {args.hours} ч всего {len(records)} постов — дайджест не делаем")
+        return 0
+    llm = _gemini(settings, state)
+    try:
+        text = write_digest(llm, records, day_key(str(settings.get("publishing.tz", "Europe/Moscow"))), settings.section("llm"))
+    except Exception as exc:  # noqa: BLE001
+        print(f"дайджест не собран: {exc}")
+        _sync(state, llm)
+        return 1
+    print(text)
+    if not args.dry_run:
+        tg = _tg(settings)
+        if tg and settings.chat_id:
+            tg.send(settings.chat_id, text, preview=False)
+            print("опубликовано")
+    _sync(state, llm)
+    return 0
+
+
+def _sync(state: State, llm: Gemini) -> None:
+    usage = state.llm_usage
+    usage["day"] = day_key("UTC")
+    usage["requests"] = int(usage.get("requests", 0)) + llm.requests_used
+    usage["prompt_tokens"] = int(usage.get("prompt_tokens", 0)) + llm.prompt_tokens
+    usage["output_tokens"] = int(usage.get("output_tokens", 0)) + llm.output_tokens
+    state.save()
+
+
+def cmd_status(args: argparse.Namespace) -> int:
+    settings = load_settings()
+    state = _state(settings)
+    last = state.runs[-1] if state.runs else {}
+    print(status_text(state, last))
+    if args.verbose:
+        for item in state.queue:
+            print(f"  [{item.score}] {item.title[:100]} · {item.source_name}")
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="newswire", description="Автоматический новостной канал в Telegram")
+    parser.add_argument("--log-level", default=None)
+    sub = parser.add_subparsers(dest="cmd", required=True)
+
+    p_run = sub.add_parser("run", help="полный цикл")
+    p_run.add_argument("--dry-run", action="store_true", help="не публиковать и не писать state")
+    p_run.add_argument("--force", action="store_true", help="игнорировать окна и паузы")
+    p_run.add_argument("--no-publish", action="store_true", help="только сбор и скоринг")
+    p_run.add_argument("--no-llm", action="store_true", help="без Gemini (эвристика)")
+    p_run.add_argument("--no-save", action="store_true")
+    p_run.add_argument("--kinds", default="", help="rss,hn,reddit,arxiv,huggingface,github_trending")
+    p_run.add_argument("--preview", action="store_true", help="сохранить HTML-отчёт запуска")
+    p_run.set_defaults(func=cmd_run)
+
+    p_fetch = sub.add_parser("fetch", help="только источники")
+    p_fetch.add_argument("--kinds", default="")
+    p_fetch.add_argument("--only", default="", help="rss:habr-news,hn:hn-algolia")
+    p_fetch.add_argument("--top", type=int, default=25)
+    p_fetch.set_defaults(func=cmd_fetch)
+
+    p_doctor = sub.add_parser("doctor", help="проверка ключей и канала")
+    p_doctor.set_defaults(func=cmd_doctor)
+
+    p_publish = sub.add_parser("publish", help="отдать одну тему из очереди")
+    p_publish.add_argument("--uid", default="")
+    p_publish.add_argument("--dry-run", action="store_true")
+    p_publish.set_defaults(func=cmd_publish)
+
+    p_digest = sub.add_parser("digest", help="дайджест за сутки")
+    p_digest.add_argument("--hours", type=float, default=24)
+    p_digest.add_argument("--dry-run", action="store_true")
+    p_digest.set_defaults(func=cmd_digest)
+
+    p_status = sub.add_parser("status", help="состояние и статистика")
+    p_status.add_argument("-v", "--verbose", action="store_true")
+    p_status.set_defaults(func=cmd_status)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    settings = load_settings()
+    _setup_logging(args.log_level or settings.env.get("LOG_LEVEL", "INFO"))
+    return int(args.func(args))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

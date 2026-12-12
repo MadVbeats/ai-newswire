@@ -1,0 +1,93 @@
+# Правила грубого отсева ДО LLM. Дешёвый фильтр режет 90% шума, чтобы не жечь токенику Gemini.
+# Всё регистронезависимо. Совпадение ищется по подстроке в "заголовок +excerpt + теги".
+
+# Максимальный возраст материала (часы) — старше не берём, кроме "вечных" источников.
+max_age_hours: 36
+max_age_hours_official: 96
+
+# --- гейт по теме: нужно минимум `min_hits` совпадений в любой группе ---
+gates:
+  min_hits: 1
+  groups:
+    ai: [искусственный интеллект, нейросет, модель, llm, gpt, chatgpt, claude, gemini, copilot,
+         deepseek, llama, mistral, qwen, transformer, diffusion, agent, agentic, rag, fine-tun,
+         inferenc, benchmark, dataset, multimodal, hallucinat, alignment, open-weight,
+         artificial intelligence, machine learning, deep learning, neural net, ai model, ai chip]
+    it: [облако, cloud, сервер, gpu, чип, процессор, дата-центр, datacenter, центр обработки,
+         kubernetes, база данных, протокол, браузер, linux, android, ios, opensource, open source,
+         framework, компилятор, уязвимость, vulnerability, breach, ransomware, zero-day, шифрование,
+         quantum, квантов, стартап, funding, инвестици, acquisition, релиз, обновление, api, sdk]
+    dev: [typescript, python, rust, go, java, javascript, c++, sql, wasm, react, next.js, node.js,
+          npm, pip, ci/cd, devops, sre, рефакторинг, алгоритм, структура данных, vscode, jetbrains,
+          github, gitlab, docker, postgres, redis, compiler, runtime, типизация]
+    gadgets: [apple, samsung, nvidia, amd, intel, tsmc, microsoft, google, meta, amazon, openai,
+              anthropic, xai, midjourney, stability, складной, ноутбук, смартфон, робот]
+
+# --- абсолютный отсев: любое совпадение => предмет выбрасывается без LLM ---
+hard_block:
+  - промокод
+  - скидк
+  - акция
+  - розыгрыш
+  - giveaway
+  - вебинар
+  - webinar
+  - мастер-класс
+  - курс со скидкой
+  - набор учеников
+  - вакансия
+  - hiring
+  - job board
+  - казино
+  - betting
+  - ставки на спорт
+  - порно
+  - onlyfans
+  - memecoin
+  - presale
+  - token sale
+  - airdrop
+  - nft mint
+  - как заработать
+  - заработок на
+  - инвестируй в крипт
+  - solana pump
+  - sponsored content
+  - press release
+  - партнерский материал
+  - на правах рекламы
+
+# --- нежелательные форматы (обсуждаем, но режем сильнее) ---
+soft_block:
+  - топ-
+  - top 10
+  - top 15
+  - лучшие сервисы
+  - подборка
+  - round-up
+  - roundup
+  - checklist
+  - opinion
+  - letter to the editor
+  - guest post
+  - interview with
+
+# --- отдельный гейт для arXiv: без этих слов статья не идёт дальше ---
+arxiv:
+  require_any: [llm, language model, transformer, reasoning, benchmark, agent, retrieval, multimodal,
+                diffusion, alignment, fine-tun, rlhf, distillation, quantiz, code generation,
+                inference, evaluation, open-source model, vision-language, speech, robot]
+  block_any: [quantum error, medical imaging diagnosis, genome, climate simulation, astrophysic]
+
+# --- категории постов (для хэштега и разнообразия ленты) ---
+categories:
+  models: ["новые модели", "#модели"]
+  release: ["релизы продуктов", "#релизы"]
+  research: ["исследования", "#исследования"]
+  chips: ["чипы и железо", "#железо"]
+  security: ["безопасность", "#безопасность"]
+  business: ["бизнес и деньги", "#бизнес"]
+  dev: ["разработка", "#разработка"]
+  policy: ["регуляторика", "#право"]
+  tools: ["инструменты", "#инструменты"]
+  other: ["разное", "#ит"]

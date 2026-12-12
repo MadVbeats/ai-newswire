@@ -1,0 +1,184 @@
+from __future__ import annotations
+
+import json
+import time
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from newswire import pipeline
+from newswire.fetch import CollectResult
+from newswire.models import Item
+from newswire.state import State
+
+TITLES = [
+    "OpenAI выпустила GPT-6 с контекстом в 2 млн токенов",
+    "Google представила Gemini 3 для агентов",
+    "Обнаружена критическая уязвимость в популярном cloud-провайдере",
+]
+
+
+class FakeGemini:
+    """Подменяет Gemini: скоринг ставит баллы по порядку, райтер отдаёт готовый пост."""
+
+    enabled = True
+    requests_used = 0
+    prompt_tokens = 0
+    output_tokens = 0
+
+    def __init__(self, scores: list[int] | None = None) -> None:
+        self.scores = scores or [92, 70, 55]
+
+    def json(self, *, system: str, user: str, task: str = "score", **_: Any) -> Any:
+        payload = json.loads(user)
+        if task == "score":
+            rows = payload["items"]
+            return {
+                "items": [
+                    {
+                        "i": row["i"],
+                        "score": self.scores[row["i"] % len(self.scores)],
+                        "cat": "models",
+                        "novel": True,
+                        "why": "тест",
+                    }
+                    for row in rows
+                ]
+            }
+        return {
+            "title": payload["title"][:60],
+            "paragraphs": ["Первый абзац поста.", "Второй абзац поста."],
+            "tags": ["#модели"],
+            "confidence": 0.9,
+        }
+
+
+class FakeTelegram:
+    def __init__(self) -> None:
+        self.sent: list[tuple[str, str]] = []
+
+    def send(self, chat_id: str, text: str, *, photo=None, preview=True) -> int:
+        self.sent.append((chat_id, text))
+        return 100 + len(self.sent)
+
+
+def make_items(now: float) -> list[Item]:
+    from newswire.dedup import item_uid
+
+    items = []
+    for index, title in enumerate(TITLES):
+        url = f"https://techcrunch.com/2026/12/12/story-{index}"
+        items.append(
+            Item(
+                uid=item_uid(url),
+                url=url,
+                title=title,
+                excerpt="Новая веха для отрасли: названы цифры и сроки.",
+                kind="rss",
+                source_id="techcrunch",
+                source_name="TechCrunch",
+                weight=1.2,
+                published_at=now - index * 600,
+                fetched_at=now,
+            )
+        )
+    return items
+
+
+@pytest.fixture
+def patched(monkeypatch, tmp_path: Path):
+    now = time.time()
+    monkeypatch.setattr(pipeline, "collect", lambda *a, **k: CollectResult(items=make_items(now)))
+    monkeypatch.setattr(pipeline, "enrich_bodies", lambda *a, **k: 3)
+    monkeypatch.setattr(pipeline, "_try_photo", lambda post, cfg: None)
+    state = State.load(tmp_path / "state.json")
+    state.data["tz"] = "Europe/Moscow"
+    return state, now
+
+
+def make_settings() -> Any:
+    import yaml
+
+    from newswire.config import CONFIG_DIR, Settings
+
+    return Settings(
+        raw=yaml.safe_load((CONFIG_DIR / "settings.yaml").read_text(encoding="utf-8")),
+        env={"TZ_NAME": "Europe/Moscow"},
+    )
+
+
+def test_dry_run_builds_queue_and_drafts(patched) -> None:
+    state, now = patched
+    report = pipeline.run(state, make_settings(), llm=FakeGemini(), dry_run=True, now=now)
+    assert report.fetched == 3
+    assert report.candidates == 3
+    assert report.scored == 3
+    assert report.queued == 2  # 55-балльная тема ниже порога publish_score_min
+    assert report.drafts and "<b>" in report.drafts[0]
+    assert report.published == []
+
+
+def test_publishes_one_post_and_updates_state(patched, monkeypatch) -> None:
+    state, now = patched
+    calls: list[dict[str, Any]] = []
+
+    def fake_publish_one(tg, st, item, post, *, chat_id, photo, now):  # noqa: ARG001
+        calls.append({"uid": item.uid, "chat": chat_id, "title": post.title})
+        st.data["published"].append({"uid": item.uid, "url": item.url, "title": post.title, "ts": now, "score": 92})
+        st.data["last_publish_ts"] = now
+        st.data["counters"]["published_today"] = st.data["counters"].get("published_today", 0) + 1
+        return 7
+
+    monkeypatch.setattr(pipeline, "publish_one", lambda *a, **k: fake_publish_one(*a, **k))
+    today_key = pipeline.day_key("Europe/Moscow", now)
+    state.data["counters"] = {"day": today_key, "published_today": 0}
+    report = pipeline.run(
+        state,
+        make_settings(),
+        llm=FakeGemini(),
+        tg=FakeTelegram(),
+        chat_id="@chan",
+        now=now,
+    )
+    assert len(report.published) == 1
+    assert calls and calls[0]["chat"] == "@chan"
+    assert state.data["counters"]["published_today"] == 1
+    assert len(state.queue) == 1  # одна тема осталась ждать следующего окна
+
+
+def test_daily_cap_blocks_publishing(patched, monkeypatch) -> None:
+    state, now = patched
+    monkeypatch.setattr(pipeline, "publish_one", lambda *a, **k: 1)
+    state.data["counters"] = {"day": pipeline.day_key("Europe/Moscow", now), "published_today": 6}
+    report = pipeline.run(state, make_settings(), llm=FakeGemini(), tg=FakeTelegram(), chat_id="@c", now=now)
+    assert report.published == []
+    assert "лимит" in report.errors.get("publish", "")
+
+
+def test_gap_between_posts_blocks_publishing(patched, monkeypatch) -> None:
+    state, now = patched
+    monkeypatch.setattr(pipeline, "publish_one", lambda *a, **k: 1)
+    state.data["counters"] = {"day": pipeline.day_key("Europe/Moscow", now), "published_today": 1}
+    state.data["last_publish_ts"] = now - 60
+    report = pipeline.run(state, make_settings(), llm=FakeGemini(), tg=FakeTelegram(), chat_id="@c", now=now)
+    assert report.published == []
+    assert "пауза" in report.errors.get("publish", "")
+
+
+def test_second_run_suppresses_seen_topics(patched) -> None:
+    state, now = patched
+    settings = make_settings()
+    pipeline.run(state, settings, llm=FakeGemini(), dry_run=True, now=now)
+    seen_uids = dict(state.seen)
+    report = pipeline.run(state, settings, llm=FakeGemini(), dry_run=True, now=now + 60)
+    assert report.novel == 0
+    assert report.dropped.get("seen") == 3
+    assert set(seen_uids) <= set(state.seen)
+
+
+def test_no_llm_keeps_queue_and_skips_publish(patched) -> None:
+    state, now = patched
+    report = pipeline.run(state, make_settings(), llm=None, dry_run=True, now=now)
+    assert report.errors.get("llm")
+    assert report.published == []

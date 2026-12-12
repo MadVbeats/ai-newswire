@@ -1,0 +1,117 @@
+from __future__ import annotations
+
+import logging
+import time
+from typing import Any
+
+import httpx
+
+log = logging.getLogger("newswire.telegram")
+
+MAX_MESSAGE_LEN = 1024
+API = "https://api.telegram.org/bot"
+
+
+class TelegramError(RuntimeError):
+    pass
+
+
+class Telegram:
+    """Минимальный клиент Bot API: публикация постов и диагностика прав."""
+
+    def __init__(self, token: str, *, timeout: float = 25.0) -> None:
+        if not token:
+            raise TelegramError("пустой BOT_TOKEN")
+        self.token = token
+        self.timeout = timeout
+
+    def call(
+        self,
+        method: str,
+        payload: dict[str, Any] | None = None,
+        *,
+        files: dict[str, tuple[str, bytes, str]] | None = None,
+        attempts: int = 3,
+    ) -> dict[str, Any]:
+        url = f"{API}{self.token}/{method}"
+        last: str = ""
+        for attempt in range(attempts):
+            try:
+                with httpx.Client(timeout=self.timeout) as client:
+                    resp = client.post(url, data=_form(payload or {}), files=files)
+            except httpx.HTTPError as exc:
+                last = f"сеть: {exc}"
+                time.sleep(2 * (attempt + 1))
+                continue
+            try:
+                data = resp.json()
+            except ValueError:
+                last = f"не JSON (HTTP {resp.status_code})"
+                continue
+            if data.get("ok"):
+                return data.get("result") or {}
+            description = str(data.get("description", ""))
+            error_code = int(data.get("error_code") or resp.status_code)
+            if error_code == 429:
+                wait = float(((data.get("parameters") or {}).get("retry_after")) or 3)
+                log.warning("telegram 429: спим %.0f c", wait)
+                time.sleep(min(wait, 60.0))
+                last = description
+                continue
+            if error_code >= 500:
+                last = description or f"HTTP {error_code}"
+                time.sleep(2 * (attempt + 1))
+                continue
+            raise TelegramError(f"{method}: {description} (code {error_code})")
+        raise TelegramError(f"{method}: {last or 'неизвестная ошибка'}")
+
+    def send(
+        self,
+        chat_id: str,
+        text: str,
+        *,
+        photo: tuple[str, bytes, str] | None = None,
+        preview: bool = True,
+    ) -> int:
+        """Отправляет пост (с фото или текстом) и возвращает id сообщения."""
+        common: dict[str, Any] = {
+            "chat_id": chat_id,
+            "parse_mode": "HTML",
+            "disable_web_page_preview": not preview,
+        }
+        if photo:
+            try:
+                result = self.call(
+                    "sendPhoto",
+                    {**common, "caption": text[:MAX_MESSAGE_LEN]},
+                    files={"photo": photo},
+                )
+                return int(result.get("message_id") or 0)
+            except TelegramError as exc:
+                log.warning("sendPhoto не удался (%s), шлю текстом", exc)
+        result = self.call("sendMessage", {**common, "text": text[:MAX_MESSAGE_LEN]})
+        return int(result.get("message_id") or 0)
+
+    def get_me(self) -> dict[str, Any]:
+        return self.call("getMe")
+
+    def check_channel(self, chat_id: str) -> dict[str, Any]:
+        """Проверка для doctor: бот добавлен в канал админом и может постить."""
+        try:
+            chat = self.call("getChat", {"chat_id": chat_id})
+        except TelegramError as exc:
+            raise TelegramError(f"канал {chat_id} недоступен боту: {exc}") from exc
+        rights = chat.get("can_post_messages")
+        if chat.get("type") in ("channel", "supergroup") and rights is False:
+            raise TelegramError(f"бот не может постить в {chat_id}: выдайте право Post Messages")
+        return chat
+
+    def delete_message(self, chat_id: str, message_id: int) -> None:
+        try:
+            self.call("deleteMessage", {"chat_id": chat_id, "message_id": message_id})
+        except TelegramError as exc:
+            log.info("не удалось удалить %s: %s", message_id, exc)
+
+
+def _form(payload: dict[str, Any]) -> dict[str, str]:
+    return {key: str(value) for key, value in payload.items() if value is not None}

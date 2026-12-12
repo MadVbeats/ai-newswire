@@ -1,0 +1,92 @@
+# Источники на входе пайплайна. kind: rss | hn | reddit | arxiv | huggingface | github_trending | telegram
+# weight — множитель доверия источника при скоринге (0.5..1.5), official — первоисточник (длиннее окно свежести).
+# Проверено живьём 12.12.2026: все включённые фиды отдают 200 и валидный XML.
+# Убрать/добавить источник можно здесь же, правя enabled: false.
+
+rss:
+  # --- зарубежные техно/ИИ СМИ ---
+  - {id: techcrunch, name: "TechCrunch", url: "https://techcrunch.com/feed/", weight: 1.15}
+  - {id: techcrunch-ai, name: "TechCrunch AI", url: "https://techcrunch.com/category/artificial-intelligence/feed/", weight: 1.2}
+  - {id: theverge, name: "The Verge", url: "https://www.theverge.com/rss/index.xml", weight: 1.05}
+  - {id: theverge-ai, name: "The Verge AI", url: "https://www.theverge.com/rss/ai-artificial-intelligence/index.xml", weight: 1.15}
+  - {id: arstechnica, name: "Ars Technica", url: "https://feeds.arstechnica.com/arstechnica/index", weight: 1.1}
+  - {id: arstechnica-ai, name: "Ars Technica AI", url: "https://arstechnica.com/ai/feed/", weight: 1.2}
+  - {id: mit-tech-review, name: "MIT Tech Review", url: "https://www.technologyreview.com/feed/", weight: 1.1}
+  - {id: wired, name: "WIRED", url: "https://www.wired.com/feed/rss", weight: 0.95}
+  - {id: venturebeat-ai, name: "VentureBeat AI", url: "https://venturebeat.com/category/ai/feed/", weight: 0.95}
+  - {id: the-decoder, name: "The Decoder", url: "https://the-decoder.com/feed/", weight: 1.0}
+  - {id: engadget, name: "Engadget", url: "https://www.engadget.com/rss.xml", weight: 0.9}
+  - {id: bleepingcomputer, name: "BleepingComputer", url: "https://www.bleepingcomputer.com/feed/", weight: 0.95}
+  - {id: darkreading, name: "Dark Reading", url: "https://www.darkreading.com/rss.xml", weight: 0.9}
+  - {id: phoronix, name: "Phoronix", url: "https://www.phoronix.com/rss.php", weight: 0.85}
+  - {id: eetimes, name: "EE Times", url: "https://www.eetimes.com/feed/", weight: 0.85}
+
+  # --- первичные блоги лабораторий, вендоров и инженерных команд ---
+  - {id: openai-news, name: "OpenAI", url: "https://openai.com/news/rss.xml", weight: 1.4, official: true}
+  - {id: google-ai, name: "Google AI", url: "https://blog.google/technology/ai/rss/", weight: 1.3, official: true}
+  - {id: deepmind, name: "Google DeepMind", url: "https://deepmind.google/blog/rss.xml", weight: 1.3, official: true}
+  - {id: microsoft-research, name: "Microsoft Research", url: "https://www.microsoft.com/en-us/research/feed/", weight: 1.15, official: true}
+  - {id: nvidia-blog, name: "NVIDIA Blog", url: "https://blogs.nvidia.com/feed/", weight: 1.1, official: true}
+  - {id: hf-blog, name: "Hugging Face Blog", url: "https://huggingface.co/blog/feed.xml", weight: 1.15, official: true}
+  - {id: github-blog, name: "GitHub Blog", url: "https://github.blog/feed/", weight: 1.0}
+  - {id: cloudflare-blog, name: "Cloudflare Blog", url: "https://blog.cloudflare.com/rss/", weight: 1.0}
+  - {id: mozilla-hacks, name: "Mozilla Hacks", url: "https://hacks.mozilla.org/feed/", weight: 0.9}
+  - {id: android-dev, name: "Android Developers", url: "https://android-developers.googleblog.com/feeds/posts/default", weight: 0.9, official: true}
+  - {id: infoq, name: "InfoQ", url: "https://feed.infoq.com/", weight: 0.95}
+  - {id: simonwillison, name: "Simon Willison", url: "https://simonwillison.net/atom/everything/", weight: 1.05}
+  - {id: import-ai, name: "Import AI", url: "https://importai.substack.com/feed", weight: 0.9}
+
+  # --- русскоязычные ---
+  - {id: habr-news, name: "Хабр Новости", url: "https://habr.com/ru/rss/news/?fl=ru", weight: 1.1, lang: ru}
+  - {id: habr-ai, name: "Хабр — Искусственный интеллект", url: "https://habr.com/ru/rss/hubs/artificial_intelligence/all/?fl=ru", weight: 1.0, lang: ru}
+  - {id: habr-all, name: "Хабр — Всё подряд", url: "https://habr.com/ru/rss/all/all/?fl=ru", weight: 0.85, lang: ru}
+  - {id: 3dnews, name: "3DNews", url: "https://3dnews.ru/news/rss/", weight: 0.85, lang: ru}
+  - {id: computerra, name: "Компьютерра", url: "https://www.computerra.ru/feed/", weight: 0.85, lang: ru}
+  - {id: xakep, name: "Хабр → Хакер", url: "https://xakep.ru/feed/", weight: 0.85, lang: ru}
+  - {id: vc, name: "VC.ru", url: "https://vc.ru/rss", weight: 0.8, lang: ru}
+
+  # --- агрегаторы: ранние сигналы ---
+  - {id: hn-rss, name: "Hacker News (RSS)", url: "https://news.ycombinator.com/rss", weight: 1.0}
+  - {id: lobsters, name: "Lobsters", url: "https://lobste.rs/rss", weight: 0.95}
+  - {id: lobsters-ai, name: "Lobsters AI", url: "https://lobste.rs/t/ai.rss", weight: 0.95}
+
+hn:
+  - {id: hn-algolia, name: "Hacker News", weight: 1.05, queries: ["front_page", "latest"], min_points: 80, min_comments: 20, max_items: 60}
+
+reddit:
+  # Reddit отдаёт 403 на анонимные запросы и с домашнего IP, и с датацентровых.
+  # Включай, только если зарегистрируешь приложение (https://www.reddit.com/prefs/apps) и положишь
+  # REDDIT_CLIENT_ID / REDDIT_CLIENT_SECRET в секреты — тогда пойдёт официальный API.
+  # --- включай после появления ключей, убрав enabled: false ---
+  - {id: ml, name: "r/MachineLearning", subreddit: "MachineLearning", weight: 1.0, sort: "hot", max_items: 25, enabled: false}
+  - {id: localllama, name: "r/LocalLLaMA", subreddit: "LocalLLaMA", weight: 1.0, sort: "hot", max_items: 25, enabled: false}
+  - {id: artificial, name: "r/artificial", subreddit: "artificial", weight: 0.85, sort: "hot", max_items: 25, enabled: false}
+  - {id: openai-sub, name: "r/OpenAI", subreddit: "OpenAI", weight: 0.8, sort: "hot", max_items: 20, enabled: false}
+
+arxiv:
+  id: arxiv
+  name: "arXiv (cs.AI / cs.CL / cs.LG / cs.CV)"
+  categories: ["cs.AI", "cs.CL", "cs.LG", "cs.CV"]
+  weight: 0.9
+  max_results: 150
+
+huggingface:
+  daily_papers: {id: hf-daily-papers, name: "HF Daily Papers", url: "https://huggingface.co/api/daily_papers", weight: 1.05, max_items: 30}
+  models: {id: hf-models, name: "HF Trending Models", url: "https://huggingface.co/api/models", weight: 0.85, max_items: 25, sort: "trendingScore"}
+
+github_trending:
+  id: github-trending
+  name: "GitHub Trending"
+  weight: 0.9
+  since: daily
+  language: ""
+  max_items: 25
+
+telegram:
+  # Каналы-источники через Telethon (личный аккаунт, не бот). По умолчанию выключено:
+  # с IP GitHub Actions Telegram часто просит пере-логин и банит сессию.
+  # Если включишь — держи отдельный аккаунт и будь готов обновлять TELEGRAM_SESSION.
+  enabled: false
+  check_hours: 6
+  channels:
+    - {id: tg-verbatim, name: "The Verge (канал)", username: "theverge", weight: 0.9, enabled: false}
