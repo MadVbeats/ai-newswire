@@ -165,7 +165,7 @@ def test_daily_cap_blocks_publishing(patched, monkeypatch) -> None:
     state.data["counters"] = {"day": pipeline.day_key("Europe/Moscow", now), "published_today": 6}
     report = pipeline.run(state, make_settings(), llm=FakeGemini(), tg=FakeTelegram(), chat_id="@c", now=now)
     assert report.published == []
-    assert "лимит" in report.errors.get("publish", "")
+    assert "лимит" in report.deferred
 
 
 def test_gap_between_posts_blocks_publishing(patched, monkeypatch) -> None:
@@ -175,7 +175,8 @@ def test_gap_between_posts_blocks_publishing(patched, monkeypatch) -> None:
     state.data["last_publish_ts"] = now - 60
     report = pipeline.run(state, make_settings(), llm=FakeGemini(), tg=FakeTelegram(), chat_id="@c", now=now)
     assert report.published == []
-    assert "пауза" in report.errors.get("publish", "")
+    assert "пауза" in report.deferred
+    assert "publish" not in report.errors  # отсрочка по бюджету — не ошибка запуска
 
 
 def test_second_run_suppresses_seen_topics(patched) -> None:

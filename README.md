@@ -142,6 +142,32 @@ python -m newswire image --prompt "editorial illustration, a chip macro shot, da
 посты идут с фото источников), либо переноси исполнение на этот ПК (планировщик Windows), либо генерируй
 картинки через Gemini Image API — он доступен тому же ключу и не требует GPU.
 
+## Локальный запуск на Windows (рабочий режим)
+
+Генерация обложек живёт на локальном ComfyUI, поэтому основной режим исполнения — этот ПК, а не Actions:
+
+```bat
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\install_tasks.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\install_tasks.ps1 -Remove
+```
+
+Скрипт ставит две задачи планировщика:
+
+| Задача | Когда | Что делает |
+| --- | --- | --- |
+| `ai-newswire-backend` | при входе в систему | поднимает Freefield: ComfyUI :8188 → proxy :8189 → гейтвей :8001 (`--lowvram`) |
+| `ai-newswire-cycle` | каждые 30 минут | `python -m newswire run`, лог в `logs\cycle.log` |
+
+Обе с политикой `IgnoreNew` — параллельных циклов не будет, даже если предыдущий ещё считает картинку.
+Проверить руками: `taskschd.msc`, либо `curl http://127.0.0.1:8001/health` (бэкенд) и
+`python -m newswire status -v` (очередь).
+
+Что из этого следует: нужен включённый VPN (до `api.telegram.org` и `generativelanguage.googleapis.com`
+с этой сети без него не дойти) и неспящий ПК в окна публикации 08:30–23:30 МСК. Если бэкенд лежит —
+цикл это видит (`doctor`, `pick_media`) и публикует пост с фото источника или текстом, а не падает.
+Полный перевод на Actions возможен, если заменить генерацию на Gemini Image API — тогда от локальной
+машины канал не зависит вовсе.
+
 ## Состояние и откат
 
 `state/state.json` (коммитится workflow'ом) хранит: виденные URL, кластеры сюжетов, очередь, историю

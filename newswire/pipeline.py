@@ -45,6 +45,8 @@ class RunReport:
     skipped: list[list[str]] = field(default_factory=list)
     dropped: dict[str, int] = field(default_factory=dict)
     errors: dict[str, str] = field(default_factory=dict)
+    # отсрочка по бюджету (окно/лимит/пауза) — штатная ситуация, а не ошибка запуска
+    deferred: str = ""
     empty_sources: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
@@ -256,7 +258,7 @@ def _drain_queue(
         if not force and not dry_run:
             allowed, reason = publish_allowed(state.data, publish_cfg, now)
             if not allowed:
-                report.errors["publish"] = reason
+                report.deferred = reason
                 log.info("публикация отложена: %s", reason)
                 break
         item = queue.pop(0)

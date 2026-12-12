@@ -123,6 +123,8 @@ def status_text(state: State, report: dict[str, Any]) -> str:
         f"  запуск: собрано {report.get('fetched', 0)}, уникальных {report.get('novel', 0)}, "
         f"оценено {report.get('scored', 0)}, опубликовано {len(report.get('published', []))}",
     ]
+    if report.get("deferred"):
+        lines.append(f"  отложено: {report['deferred']}")
     errors = report.get("errors") or {}
     if errors:
         lines.append("  ошибки:")
