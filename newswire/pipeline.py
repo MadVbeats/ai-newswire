@@ -17,7 +17,7 @@ from .models import Item
 from .prefilter import prefilter
 from .publish import publish_one, resolve_photo
 from .scheduler import day_key, publish_allowed
-from .scoring import score_items
+from .scoring import consolidate, score_items
 from .state import State
 from .telegram_api import Telegram
 from .writer import write_post
@@ -36,6 +36,7 @@ class RunReport:
     bodies: int = 0
     scored: int = 0
     queued: int = 0
+    duplicates: int = 0
     published: list[dict[str, Any]] = field(default_factory=list)
     drafts: list[str] = field(default_factory=list)
     skipped: list[list[str]] = field(default_factory=list)
@@ -137,6 +138,7 @@ def run(
         scored = sorted(candidates, key=lambda it: it.heuristic, reverse=True)
         report.errors["llm"] = "GOOGLE_API_KEY не задан — скоринг пропущен"
 
+    report.duplicates = _drop_duplicate_stories(scored, llm, llm_cfg, pipeline_cfg, report)
     state.set_queue(_merge_queue(state, scored, pipeline_cfg))
     report.queued = len(state.queue)
     _roll_day(state, publish_cfg, now)
@@ -166,11 +168,38 @@ def run(
     return report
 
 
-def _recent_titles(state: State, now: float, hours: float = 72.0, limit: int = 20) -> list[str]:
-    """Заголовки последних постов — страховка от повторной публикации того же сюжета."""
+def _recent_titles(state: State, now: float, hours: float = 72.0, limit: int = 30) -> list[str]:
+    """Опубликованное за 72 ч + то, что уже ждёт своей очереди.
+
+    Дедупликация по URL и заголовку не ловит пересказ того же сюжета другими словами, а выходит так
+    почти всегда: у темы два-три источника с разными заголовками. Список recent даёт модели шанс
+    сказать novel=false и не пустить одну новость в канал дважды.
+    """
     since = now - hours * 3600
-    titles = [str(row.get("title", ""))[:140] for row in state.published if row.get("ts", 0) >= since]
-    return list(reversed(titles))[:limit]
+    done = [str(row.get("title", ""))[:140] for row in state.published if row.get("ts", 0) >= since]
+    queued = [str(item.title)[:140] for item in state.queue]
+    return (list(reversed(done)) + queued)[:limit]
+
+
+def _drop_duplicate_stories(
+    scored: list[Item], llm: Gemini | None, llm_cfg: dict[str, Any], pipeline_cfg: dict[str, Any],
+    report: RunReport,
+) -> int:
+    """Снимает пересказы одного сюжета среди финалистов — до того, как они попадут в очередь."""
+    if llm is None or not llm.enabled:
+        return 0
+    threshold = int(pipeline_cfg.get("publish_score_min", 62))
+    finalists = [item for item in scored if (item.score or 0) >= threshold]
+    if len(finalists) < 2:
+        return 0
+    _, removed = consolidate(llm, finalists, llm_cfg)
+    if not removed:
+        return 0
+    blocked = {item.uid for item in removed}
+    scored[:] = [item for item in scored if item.uid not in blocked]
+    for item in removed:
+        report.skipped.append([item.title[:120], "повтор сюжета, который уже есть среди отобранных"])
+    return len(removed)
 
 
 def _merge_queue(state: State, scored: list[Item], cfg: dict[str, Any]) -> list[Item]:

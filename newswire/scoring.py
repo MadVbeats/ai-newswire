@@ -8,6 +8,7 @@ from .config import load_prompt
 from .llm import Gemini, LLMError, LLMPoolExhausted
 from .models import Item
 from .prefilter import summarize_for_llm
+from .textutil import truncate
 
 log = logging.getLogger("newswire.score")
 
@@ -88,6 +89,51 @@ def score_items(
     passed.sort(key=lambda it: (-(it.score or 0), -it.heuristic))
     log.info("оценено %d/%d тем", len(passed), len(items))
     return passed, errors
+
+
+def consolidate(llm: Gemini, items: list[Item], llm_cfg: dict[str, Any]) -> tuple[list[Item], list[Item]]:
+    """Финальная чистка: один запрос на все отобранные темы — что из них пересказ одного сюжета.
+
+    Нужно потому, что заголовки одного события в разных изданиях расходятся сильнее любого порога
+    похожести, а повтор в ленте — главная болячка автоновостных каналов.
+    """
+    if len(items) < 2:
+        return items, []
+    payload = [
+        {"i": index, "t": truncate(item.title, 160), "s": item.source_name, "c": item.score or 0}
+        for index, item in enumerate(items)
+    ]
+    try:
+        data = llm.json(
+            system=load_prompt("dedup"),
+            user=json.dumps({"items": payload}, ensure_ascii=False, separators=(",", ":")),
+            task="dedup",
+            temperature=0.0,
+            max_output_tokens=int(llm_cfg.get("max_output_tokens_score", 4000)),
+        )
+    except LLMError as exc:
+        log.warning("consolidate пропущен: %s", exc)
+        return items, []
+    groups = data.get("groups") if isinstance(data, dict) else None
+    if not isinstance(groups, list):
+        return items, []
+    dropped: set[int] = set()
+    for group in groups:
+        if not isinstance(group, dict):
+            continue
+        keep = group.get("keep")
+        if not isinstance(keep, int) or not 0 <= keep < len(items) or keep in dropped:
+            continue
+        for index in group.get("dup") or []:
+            if isinstance(index, int) and 0 <= index < len(items) and index != keep and index not in dropped:
+                dropped.add(index)
+                items[keep].cluster_size += 1
+    if not dropped:
+        return items, []
+    kept = [item for index, item in enumerate(items) if index not in dropped]
+    removed = [item for index, item in enumerate(items) if index in dropped]
+    log.info("снято повторов сюжета: %d", len(removed))
+    return kept, removed
 
 
 def _clamp(value: Any) -> int:

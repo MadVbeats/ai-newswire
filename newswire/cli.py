@@ -25,7 +25,20 @@ from .writer import write_digest, write_post
 log = logging.getLogger("newswire.cli")
 
 
+def _force_utf8_output() -> None:
+    """Посты содержат эмодзи, а консоль Windows при перенаправлении в файл живёт в cp1251.
+
+    Без этого print черновика падает с UnicodeEncodeError — на Linux-раннере Actions такого нет.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError, OSError):
+            pass
+
+
 def _setup_logging(level: str) -> None:
+    _force_utf8_output()
     logging.basicConfig(
         level=getattr(logging, (level or "INFO").upper(), logging.INFO),
         format="%(asctime)s %(levelname)-7s %(name)s: %(message)s",

@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import logging
 from typing import Any
+from urllib.parse import urlsplit
 
 from .body import prepared_body
 from .config import load_prompt
@@ -15,6 +16,17 @@ log = logging.getLogger("newswire.writer")
 
 MIN_CONFIDENCE = 0.6
 MAX_LEN = 1000
+AGGREGATOR_KINDS = {"hn", "reddit"}
+AGGREGATOR_HOSTS = {"news.ycombinator.com", "reddit.com", "old.reddit.com", "lobste.rs", "t.me"}
+
+
+def source_label(item: Item) -> str:
+    """Тема из агрегатора ведёт на чужой сайт — подписываем домен статьи, а не «Hacker News»."""
+    if item.kind in AGGREGATOR_KINDS or item.source_name in ("Hacker News", "Reddit", "Lobsters"):
+        host = urlsplit(item.url).netloc.lower().removeprefix("www.")
+        if host and host not in AGGREGATOR_HOSTS:
+            return host
+    return item.source_name or "Источник"
 
 
 def write_post(
@@ -68,7 +80,7 @@ def write_post(
         title=title,
         paragraphs=paragraphs,
         url=item.url,
-        source_name=item.source_name,
+        source_name=source_label(item),
         category=item.category,
         footer=footer,
     )

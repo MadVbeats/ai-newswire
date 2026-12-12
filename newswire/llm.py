@@ -101,12 +101,13 @@ class Gemini:
         if self.requests_used >= self.daily_cap:
             raise LLMPoolExhausted(f"дневной лимит запросов ({self.daily_cap}) исчерпан")
         last_error = "неизвестная ошибка"
-        for model in self._candidates(task):
+        kind = "score" if task in ("score", "dedup") else "write"
+        for model in self._candidates(kind):
             result, action, last_error = self._try_model(
-                model, task, system, user, temperature, max_output_tokens, last_error
+                model, kind, system, user, temperature, max_output_tokens, last_error
             )
             if action == "ok":
-                self.active_model[task] = model
+                self.active_model[kind] = model
                 return result
             if action == "next":
                 log.warning("Gemini: %s не подходит (%s) — беру следующую модель", model, last_error[:120])

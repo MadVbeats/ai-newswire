@@ -27,8 +27,9 @@ class FakeGemini:
     prompt_tokens = 0
     output_tokens = 0
 
-    def __init__(self, scores: list[int] | None = None) -> None:
+    def __init__(self, scores: list[int] | None = None, dups: bool = False) -> None:
         self.scores = scores or [92, 70, 55]
+        self.dups = dups
 
     def json(self, *, system: str, user: str, task: str = "score", **_: Any) -> Any:
         payload = json.loads(user)
@@ -46,6 +47,11 @@ class FakeGemini:
                     for row in rows
                 ]
             }
+        if task == "dedup":
+            rows = payload["items"]
+            if not self.dups or len(rows) < 2:
+                return {"groups": []}
+            return {"groups": [{"keep": rows[0]["i"], "dup": [rows[1]["i"]]}]}
         return {
             "title": payload["title"][:60],
             "paragraphs": ["Первый абзац поста.", "Второй абзац поста."],
@@ -175,6 +181,17 @@ def test_second_run_suppresses_seen_topics(patched) -> None:
     assert report.novel == 0
     assert report.dropped.get("seen") == 3
     assert set(seen_uids) <= set(state.seen)
+
+
+def test_consolidate_removes_same_story_from_queue(patched) -> None:
+    """Две ссылки на одно событие не должны встать в очередь рядом — их снимает финальный проход."""
+    state, now = patched
+    report = pipeline.run(
+        state, make_settings(), llm=FakeGemini(dups=True), dry_run=True, now=now
+    )
+    assert report.duplicates == 1
+    assert report.queued == 1  # без финального прохода в очереди было бы две темы об одном и том же
+    assert report.skipped and report.skipped[-1][1].startswith("повтор сюжета")
 
 
 def test_no_llm_keeps_queue_and_skips_publish(patched) -> None:

@@ -165,6 +165,32 @@ def test_check_channel_blocks_restricted():
     raise AssertionError("ожидался TelegramError при restricted")
 
 
+def test_source_label_prefers_article_domain_for_aggregators():
+    from newswire.models import Item
+    from newswire.writer import source_label
+
+    hn_item = Item(
+        uid="u1",
+        url="https://posthog.com/blog/security-incident",
+        title="PostHog got attacked",
+        kind="hn",
+        source_name="Hacker News",
+    )
+    assert source_label(hn_item) == "posthog.com"
+
+    direct = Item(uid="u2", url="https://techcrunch.com/x", title="t", kind="rss", source_name="TechCrunch")
+    assert source_label(direct) == "TechCrunch"
+
+    discussion = Item(
+        uid="u3",
+        url="https://news.ycombinator.com/item?id=1",
+        title="t",
+        kind="hn",
+        source_name="Hacker News",
+    )
+    assert source_label(discussion) == "Hacker News"
+
+
 def test_strip_tags_and_clean_title():
     assert strip_tags("<p>Привет <b>мир</b></p>") == "Привет мир"
     assert clean_title("OpenAI выпустила Sora 3 - The Verge") == "OpenAI выпустила Sora 3"
