@@ -1,0 +1,8 @@
+# workflow-файлы и Python читаются на Linux-раннере Actions — переводы строк фиксируем в LF
+* text=auto
+*.py text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.md text eol=lf
+*.json text eol=lf
+*.txt text eol=lf
