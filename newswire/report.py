@@ -41,6 +41,10 @@ def preview_html(report: dict[str, Any], queue: list[dict[str, Any]], published:
         f"<li><code>{html.escape(key)}</code> — {html.escape(str(value))}</li>"
         for key, value in report.get("errors", {}).items()
     ) or "<li class='muted'>ошибок нет</li>"
+    media_stats = report.get("media") or {}
+    media_notes = "".join(
+        f"<li>{html.escape(note)}</li>" for note in report.get("media_note", [])
+    ) or "<li class='muted'>заметок нет</li>"
     stats = {
         "собрали": report.get("fetched", 0),
         "уникальных": report.get("novel", 0),
@@ -48,6 +52,7 @@ def preview_html(report: dict[str, Any], queue: list[dict[str, Any]], published:
         "с текстом": report.get("bodies", 0),
         "оценено": report.get("scored", 0),
         "в очереди": report.get("queued", 0),
+        "с медиа": sum(value for key, value in media_stats.items() if key != "text"),
         "опубликовано": len(published),
     }
     cards = "".join(
@@ -83,6 +88,9 @@ ul {{ padding-left:20px; }}
 {drafts}
 <h2>Опубликовано в этом запуске</h2>
 <ul>{pub}</ul>
+<h2>Медиа в постах</h2>
+<p class="muted">{html.escape(", ".join(f"{key}: {value}" for key, value in media_stats.items()) or "медиа не подбиралось")}</p>
+<ul>{media_notes}</ul>
 <h2>Отсев</h2>
 <table><tbody>{dropped or '<tr><td class="muted">нет данных</td></tr>'}</tbody></table>
 <h2>Ошибки</h2>

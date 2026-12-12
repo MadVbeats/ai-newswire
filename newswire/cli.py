@@ -93,6 +93,10 @@ def cmd_run(args: argparse.Namespace) -> int:
         if not args.dry_run:
             state.save()
     print(status_text(state, payload))
+    if report.media or report.media_note:
+        print("медиа:", report.media or {})
+        for note in report.media_note[:6]:
+            print("  ·", note)
     for draft in report.drafts:
         print("\n----- черновик -----\n" + draft)
     if args.preview:
