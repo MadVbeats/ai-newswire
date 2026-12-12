@@ -42,6 +42,24 @@ def _entry_image(entry: Any) -> str:
     return ""
 
 
+def _entry_video(entry: Any) -> str:
+    """Прямая ссылка на ролик из фида: media:content с video/* или enclosure-видео."""
+    for media in getattr(entry, "media_content", []) or []:
+        if not isinstance(media, dict):
+            continue
+        href = str(media.get("url", ""))
+        ctype = str(media.get("type", ""))
+        medium = str(media.get("medium", ""))
+        if href.startswith("http") and (ctype.startswith("video/") or medium == "video"):
+            return href
+    for enclosure in entry.get("enclosures", []) or []:
+        href = getattr(enclosure, "href", None) or (enclosure.get("href") if isinstance(enclosure, dict) else None)
+        ctype = str(getattr(enclosure, "type", "") or "")
+        if href and str(href).startswith("http") and ctype.startswith("video/"):
+            return str(href)
+    return ""
+
+
 def _absolutize(base: str, href: str) -> str:
     if href.startswith("http"):
         return href
@@ -85,6 +103,7 @@ def fetch_rss(client: httpx.Client, source: dict[str, Any], now: float | None = 
             tags=[tag for tag in tags if tag][:8],
             published_at=_entry_time(entry),
             image=_entry_image(entry),
+            video=_entry_video(entry),
             author=str(author or ""),
             lang=source.get("lang"),
         )

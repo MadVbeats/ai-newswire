@@ -9,6 +9,7 @@ import pytest
 
 from newswire import pipeline
 from newswire.fetch import CollectResult
+from newswire.media import Media
 from newswire.models import Item
 from newswire.state import State
 
@@ -95,10 +96,14 @@ def make_items(now: float) -> list[Item]:
 
 @pytest.fixture
 def patched(monkeypatch, tmp_path: Path):
-    now = time.time()
+    # Полдень по МСК: иначе тесты зависят от времени суток (окна публикации 08:30-23:30).
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    now = datetime(2026, 12, 12, 12, 0, tzinfo=ZoneInfo("Europe/Moscow")).timestamp()
     monkeypatch.setattr(pipeline, "collect", lambda *a, **k: CollectResult(items=make_items(now)))
     monkeypatch.setattr(pipeline, "enrich_bodies", lambda *a, **k: 3)
-    monkeypatch.setattr(pipeline, "_try_photo", lambda post, cfg: None)
+    monkeypatch.setattr(pipeline, "_try_media", lambda item, cfg, llm, settings: Media())
     state = State.load(tmp_path / "state.json")
     state.data["tz"] = "Europe/Moscow"
     return state, now
@@ -130,7 +135,7 @@ def test_publishes_one_post_and_updates_state(patched, monkeypatch) -> None:
     state, now = patched
     calls: list[dict[str, Any]] = []
 
-    def fake_publish_one(tg, st, item, post, *, chat_id, photo, now):  # noqa: ARG001
+    def fake_publish_one(tg, st, item, post, *, chat_id, media, now):  # noqa: ARG001
         calls.append({"uid": item.uid, "chat": chat_id, "title": post.title})
         st.data["published"].append({"uid": item.uid, "url": item.url, "title": post.title, "ts": now, "score": 92})
         st.data["last_publish_ts"] = now

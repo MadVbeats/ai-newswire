@@ -14,6 +14,7 @@ class Item:
     excerpt: str = ""
     body: str = ""
     image: str = ""
+    video: str = ""
     kind: str = "rss"
     source_id: str = ""
     source_name: str = ""
@@ -63,6 +64,12 @@ class Post:
     category: str = "other"
     score: int = 0
     image: str = ""
+    video: str = ""
+    # что реально приложено к посту: "photo" | "video" | "" (текст без картинки)
+    media_kind: str = ""
+    # локальный файл (сгенерированный или скачанный) — приоритетнее удалённой ссылки
+    media_path: str = ""
+    media_note: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

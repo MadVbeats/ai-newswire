@@ -13,9 +13,10 @@ from .config import Sources, load_rules, load_sources
 from .dedup import Deduper
 from .fetch import collect
 from .llm import Gemini
+from .media import Media
 from .models import Item
 from .prefilter import prefilter
-from .publish import publish_one, resolve_photo
+from .publish import prepare_media, prune_media, publish_one
 from .scheduler import day_key, publish_allowed
 from .scoring import consolidate, score_items
 from .state import State
@@ -37,6 +38,8 @@ class RunReport:
     scored: int = 0
     queued: int = 0
     duplicates: int = 0
+    media: dict[str, int] = field(default_factory=dict)
+    media_note: list[str] = field(default_factory=list)
     published: list[dict[str, Any]] = field(default_factory=list)
     drafts: list[str] = field(default_factory=list)
     skipped: list[list[str]] = field(default_factory=list)
@@ -61,9 +64,10 @@ def enrich_bodies(items: list[Item], cfg: dict[str, Any]) -> int:
 
     def fill(item: Item) -> bool:
         with httpx.Client(timeout=timeout, follow_redirects=True) as client:
-            text, image = fetch_article(client, item.url, max_chars=int(cfg.get("body_chars", 6000)))
+            text, image, video = fetch_article(client, item.url, max_chars=int(cfg.get("body_chars", 6000)))
         item.body = text or item.body
         item.image = item.image or image
+        item.video = item.video or video
         return bool(text)
 
     with ThreadPoolExecutor(max_workers=int(cfg.get("fetch_workers", 8))) as pool:
@@ -155,6 +159,8 @@ def run(
             publish_cfg=publish_cfg,
             llm_cfg=llm_cfg,
             pipeline_cfg=pipeline_cfg,
+            media_cfg=settings.section("media"),
+            settings=settings,
             report=report,
             dry_run=dry_run,
             force=force_publish,
@@ -164,6 +170,8 @@ def run(
     deduper.prune(now, float(pipeline_cfg.get("state_seen_ttl_days", 30)))
     state.prune(now, float(pipeline_cfg.get("state_seen_ttl_days", 30)), int(pipeline_cfg.get("state_seen_max", 20000)))
     state.data["last_success_ts"] = now
+    if not dry_run:
+        prune_media(float(settings.get("media.keep_days", 3)))
     _sync_llm_usage(state, llm, now)
     return report
 
@@ -233,6 +241,8 @@ def _drain_queue(
     publish_cfg: dict[str, Any],
     llm_cfg: dict[str, Any],
     pipeline_cfg: dict[str, Any],
+    media_cfg: dict[str, Any],
+    settings: Any,
     report: RunReport,
     dry_run: bool,
     force: bool,
@@ -260,20 +270,32 @@ def _drain_queue(
             continue
         report.drafts.append(post.text)
         if dry_run:
+            # в предпросмотре генерацию по умолчанию не включаем: на локальной GPU она минут десять
+            preview_cfg = {
+                **media_cfg,
+                "image": {**(media_cfg.get("image") or {}), "generate": bool(media_cfg.get("dry_generate"))},
+            }
+            media = _try_media(item, preview_cfg, llm, settings)
+            kind = media.kind if media.used else "text"
+            report.media[kind] = report.media.get(kind, 0) + 1
+            report.media_note.append(f"{item.title[:60]} → {kind}: {media.note}")
             continue
         if tg is None or not chat_id:
             report.errors["publish"] = "BOT_TOKEN/CHAT_ID не заданы — пост остался в очереди"
             queue.insert(0, item)
             break
-        photo = _try_photo(post, publish_cfg)
+        media = _try_media(item, media_cfg, llm, settings)
         sent_at = time.time()
-        message_id = publish_one(tg, state, item, post, chat_id=chat_id, photo=photo, now=sent_at)
+        message_id = publish_one(tg, state, item, post, chat_id=chat_id, media=media, now=sent_at)
+        kind = media.kind if media and media.used else "text"
+        report.media[kind] = report.media.get(kind, 0) + 1
         report.published.append(
             {
                 "uid": item.uid,
                 "url": item.url,
                 "title": post.title,
                 "score": post.score,
+                "media": kind,
                 "message_id": message_id,
                 "ts": sent_at,
             }
@@ -282,13 +304,12 @@ def _drain_queue(
     state.set_queue(queue)
 
 
-def _try_photo(post: Any, cfg: dict[str, Any]) -> tuple[str, bytes, str] | None:
+def _try_media(item: Item, media_cfg: dict[str, Any], llm: Gemini | None, settings: Any) -> Media:
     try:
-        with httpx.Client(timeout=20, follow_redirects=True) as client:
-            return resolve_photo(client, post, cfg)
+        return prepare_media(item, media_cfg, llm, settings)
     except Exception as exc:  # noqa: BLE001 — картинка не повод ронять пост
-        log.debug("photo: %s", exc)
-        return None
+        log.warning("медиа: %s", exc)
+        return Media(note=f"ошибка медиа: {exc}"[:120])
 
 
 def _sync_llm_usage(state: State, llm: Gemini | None, now: float) -> None:

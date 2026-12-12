@@ -60,6 +60,7 @@ GitHub Trending                                                     (1 пост 
 | `python -m newswire doctor` | диагностика ключей, прав бота, доступа Gemini |
 | `python -m newswire publish [--uid <id>] [--dry-run]` | отдать одну тему из очереди прямо сейчас |
 | `python -m newswire digest [--dry-run]` | дайджест суток по опубликованным темам |
+| `python -m newswire image [--prompt "..." | --topic <uid>]` | проверить генератор картинок (замер времени) |
 | `python -m newswire status -v` | очередь, счётчики, лимиты запросов |
 
 Полезно для PowerShell/cmd: `chcp 65001`, иначе кириллица в логах консоли Windows съезжает в кракозябры
@@ -108,6 +109,38 @@ GitHub Trending                                                     (1 пост 
 `max_per_run` за запуск. Вне окна темы копятся в `queue` — утром у тебя не будет трёх одинаковых постов.
 
 `digest.yml` в 09:00 МСК шлёт дайджест суток по уже опубликованным темам.
+
+## Медиа в постах
+
+Порядок выбора обложки (`newswire/media.py`, секция `media` в `config/settings.yaml`):
+
+1. **Видео из источника** — только прямые файлы (`media:content` фида, `og:video`, `<source src="*.mp4">`).
+   Если файл скачался — уходит `sendVideo` загрузкой, если нет — ссылкой, чтобы Telegram забрал сам.
+   YouTube/Vimeo сюда сознательно не попадают: их надо качать через yt-dlp, что и медленнее, и против
+   правил площадки.
+2. **Фото из источника** — `og:image`/`media:content` статьи, скачивается (лимит `image_max_bytes`).
+3. **Генерация через Freefield** — только если у темы нет своей картинки. Зовётся его же CLI:
+   `npm run app -- z-image --set prompt=... --out media/`, промпт пишет Gemini (`prompts/image.md`),
+   стиль канала задаётся в `media.image.style`.
+4. Ничего — пост уходит текстом.
+
+Freefield — локальный ComfyUI, поэтому генерация живёт только на этом ПК:
+
+```bat
+cd /d D:\AI\freefield
+.venv\Scripts\python.exe tools\local_backend.py serve --port 8001 D:\AI\freefield-comfy -- --lowvram
+python -m newswire image --prompt "editorial illustration, a chip macro shot, dark background"
+```
+
+`newswire doctor` показывает, отвечает ли гейтвей; если нет — генерация просто пропускается, пост всё
+равно публикуется с фото источника или текстом. Замер на GTX 1660 6 ГБ: 1280×768, 8 шагов — **451 с**
+на холодную (веса 11 ГБ грузятся через RAM-офлоад), поэтому `media.image.timeout` стоит 1500 с, а в
+`--dry-run` генерация по умолчанию выключена (`media.dry_generate: false`).
+
+**Важно про Actions:** GitHub-раннер до `127.0.0.1:8001` не достанет, то есть генерация картинок работает
+только при локальном запуске. Для канала на Actions либо держи `media.image.generate: false` (тогда
+посты идут с фото источников), либо переноси исполнение на этот ПК (планировщик Windows), либо генерируй
+картинки через Gemini Image API — он доступен тому же ключу и не требует GPU.
 
 ## Состояние и откат
 
@@ -164,7 +197,8 @@ newswire/
   scoring.py      пачечный скоринг Gemini (0..100 + категория + novel)
   writer.py       пост по теме и дайджест суток
   render.py       HTML поста, экранирование, лимит 1024 знака
-  publish.py      отправка, картинки, алерты владельцу
+  publish.py      отправка, алерты владельцу, чистка папки media/
+  media.py        обложка поста: видео/фото источника или генерация через Freefield (ComfyUI)
   telegram_api.py Bot API: sendMessage/sendPhoto/getChat, обработка 429
   state.py        state.json: seen, clusters, queue, published, counters, cursors
   scheduler.py    окна по МСК, дневной бюджет, пауза между постами

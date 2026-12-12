@@ -35,6 +35,7 @@ def new_item(
     published_at: float | None = None,
     engagement: dict[str, float] | None = None,
     image: str = "",
+    video: str = "",
     author: str = "",
     lang: str | None = None,
 ) -> Item | None:
@@ -51,6 +52,7 @@ def new_item(
         excerpt=excerpt.strip(),
         body=body,
         image=image,
+        video=video,
         kind=kind,
         source_id=str(source.get("id", kind)),
         source_name=str(source.get("name", source.get("id", kind))),

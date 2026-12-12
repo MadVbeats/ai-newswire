@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import time
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -70,25 +71,34 @@ class Telegram:
         chat_id: str,
         text: str,
         *,
-        photo: tuple[str, bytes, str] | None = None,
+        media: Any | None = None,
         preview: bool = True,
     ) -> int:
-        """Отправляет пост (с фото или текстом) и возвращает id сообщения."""
+        """Отправляет пост с видео, фото или текстом и возвращает id сообщения.
+
+        media — newswire.media.Media: локальный файл идёт загрузкой (надёжнее), иначе — ссылкой,
+        Bot API умеет сам забирать удалённые файлы. Любая осечка с медиа не роняет пост:
+        уходит текст.
+        """
         common: dict[str, Any] = {
             "chat_id": chat_id,
             "parse_mode": "HTML",
             "disable_web_page_preview": not preview,
         }
-        if photo:
-            try:
-                result = self.call(
-                    "sendPhoto",
-                    {**common, "caption": text[:MAX_MESSAGE_LEN]},
-                    files={"photo": photo},
-                )
-                return int(result.get("message_id") or 0)
-            except TelegramError as exc:
-                log.warning("sendPhoto не удался (%s), шлю текстом", exc)
+        if media is not None and getattr(media, "used", False):
+            method, field = ("sendVideo", "video") if media.kind == "video" else ("sendPhoto", "photo")
+            payload = {**common, "caption": text[:MAX_MESSAGE_LEN]}
+            if method == "sendVideo":
+                payload["supports_streaming"] = "true"
+            files = _files(field, media)
+            if files is None and media.url:
+                payload[field] = media.url
+            if files is not None or media.url:
+                try:
+                    result = self.call(method, payload, files=files)
+                    return int(result.get("message_id") or 0)
+                except TelegramError as exc:
+                    log.warning("%s не удался (%s), шлю текстом", method, exc)
         result = self.call("sendMessage", {**common, "text": text[:MAX_MESSAGE_LEN]})
         return int(result.get("message_id") or 0)
 
@@ -126,3 +136,14 @@ class Telegram:
 
 def _form(payload: dict[str, Any]) -> dict[str, str]:
     return {key: str(value) for key, value in payload.items() if value is not None}
+
+
+def _files(field: str, media: Any) -> dict[str, tuple[str, bytes, str]] | None:
+    """Локальный файл -> multipart для Bot API; если файла нет, None (тогда пробуем ссылкой)."""
+    if not getattr(media, "path", ""):
+        return None
+    path = Path(media.path)
+    if not path.exists():
+        log.info("медиафайл пропал: %s", media.path)
+        return None
+    return {field: (media.filename(), path.read_bytes(), media.mime())}

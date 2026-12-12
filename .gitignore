@@ -5,6 +5,8 @@ __pycache__/
 venv/
 state/*.tmp
 preview/
+media/
+media_test/
 .pytest_cache/
 .ruff_cache/
 *.log

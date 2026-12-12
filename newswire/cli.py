@@ -7,15 +7,14 @@ import time
 from pathlib import Path
 from typing import Any
 
-import httpx
-
 from .config import STATE_DIR, load_rules, load_settings, load_sources
 from .dedup import Deduper
 from .fetch import collect
 from .llm import Gemini
+from .media import gateway_alive, generate_image, image_prompt
 from .pipeline import missing_config, run
 from .prefilter import prefilter
-from .publish import alert, publish_one, resolve_photo
+from .publish import alert, media_dir, publish_one
 from .report import status_text, write_preview
 from .scheduler import day_key
 from .state import State
@@ -150,6 +149,15 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     print(f"  GOOGLE_API_KEY: {'ok' if settings.api_key else 'нет'}")
     sources = load_sources()
     print(f"  источники: {sources.enabled_kinds()} rss={len(sources.rss)} hn={len(sources.hn)} reddit={len(sources.reddit)}")
+    media_cfg = settings.section("media")
+    image_cfg = media_cfg.get("image") or {}
+    base = str(image_cfg.get("base_url", ""))
+    if media_cfg.get("attach_media", True) and image_cfg.get("generate"):
+        alive = gateway_alive(base)
+        print(f"  freefield: {base} — {'готов' if alive else 'не отвечает (генерация будет пропущена)'}")
+        if not alive:
+            print(f"    запуск: python tools/local_backend.py serve D:\\AI\\freefield-comfy --port "
+                  f"{base.rsplit(':', 1)[-1]} -- --lowvram")
     if settings.bot_token:
         try:
             tg = Telegram(settings.bot_token)
@@ -189,26 +197,73 @@ def cmd_publish(args: argparse.Namespace) -> int:
     queue = state.queue
     item = next((row for row in queue if row.uid == args.uid), queue[0]) if args.uid else queue[0]
     llm = _gemini(settings, state)
-    with httpx.Client(timeout=20, follow_redirects=True) as client:
-        post, refusal = write_post(
-            llm, item, settings.section("llm"), settings.section("pipeline")
-        )
-        if post is None:
-            print(f"не получилось: {refusal}")
-            return 1
-        print(post.text)
-        if args.dry_run:
-            _sync(state, llm)
-            return 0
-        tg = _tg(settings)
-        if tg is None or not settings.chat_id:
-            print("нет BOT_TOKEN/CHAT_ID")
-            return 1
-        photo = resolve_photo(client, post, settings.section("publishing"))
-    publish_one(tg, state, item, post, chat_id=settings.chat_id, photo=photo, now=time.time())
+    media_cfg = settings.section("media")
+    if args.no_media:
+        media_cfg = {**media_cfg, "attach_media": False}
+    post, refusal = write_post(llm, item, settings.section("llm"), settings.section("pipeline"))
+    if post is None:
+        print(f"не получилось: {refusal}")
+        return 1
+    print(post.text)
+    if args.dry_run:
+        media = _try_media_safe(item, media_cfg, llm, settings)
+        print(f"\nмедиа: {media.kind or 'текст без картинки'} — {media.note or 'без замечаний'}")
+        _sync(state, llm)
+        return 0
+    tg = _tg(settings)
+    if tg is None or not settings.chat_id:
+        print("нет BOT_TOKEN/CHAT_ID")
+        return 1
+    media = _try_media_safe(item, media_cfg, llm, settings)
+    publish_one(tg, state, item, post, chat_id=settings.chat_id, media=media, now=time.time())
     state.set_queue([row for row in queue if row.uid != item.uid])
     _sync(state, llm)
-    print("опубликовано")
+    print(f"опубликовано ({media.kind or 'текст'})")
+    return 0
+
+
+def _try_media_safe(item: Any, media_cfg: dict[str, Any], llm: Any, settings: Any) -> Any:
+    from .media import Media
+    from .publish import prepare_media
+
+    try:
+        return prepare_media(item, media_cfg, llm, settings)
+    except Exception as exc:  # noqa: BLE001
+        print(f"медиа не получилось: {exc}")
+        return Media(note=f"ошибка: {exc}"[:120])
+
+
+def cmd_image(args: argparse.Namespace) -> int:
+    """Проверка генератора одной командой: картинку по промпту или под тему из очереди."""
+    settings = load_settings()
+    media_cfg = settings.section("media")
+    image_cfg = media_cfg.get("image") or {}
+    base = str(image_cfg.get("base_url", ""))
+    print(f"Freefield: {base} — {'доступен' if gateway_alive(base) else 'НЕ отвечает'}")
+    if not gateway_alive(base):
+        print(
+            "запусти бэкенд: python tools/local_backend.py serve D:\\AI\\freefield-comfy "
+            f"--port {base.rsplit(':', 1)[-1]} -- --lowvram"
+        )
+        return 1
+    state = _state(settings)
+    llm = _gemini(settings, state)
+    if args.topic:
+        item = next((row for row in state.queue if row.uid.startswith(args.topic)), None)
+        if item is None:
+            print("тема с таким uid не найдена в очереди (newswire status -v)")
+            return 1
+        prompt = image_prompt(item, image_cfg, llm)
+    else:
+        prompt = args.prompt or str(image_cfg.get("style", ""))
+    print(f"промпт: {prompt[:200]}")
+    started = time.time()
+    path, error = generate_image(prompt, image_cfg, media_dir(settings), "test")
+    if error:
+        print(f"ошибка: {error}")
+        return 1
+    print(f"готово за {time.time() - started:.0f} с → {path}")
+    _sync(state, llm)
     return 0
 
 
@@ -287,7 +342,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_publish = sub.add_parser("publish", help="отдать одну тему из очереди")
     p_publish.add_argument("--uid", default="")
     p_publish.add_argument("--dry-run", action="store_true")
+    p_publish.add_argument("--no-media", action="store_true", help="не подбирать фото/видео")
     p_publish.set_defaults(func=cmd_publish)
+
+    p_image = sub.add_parser("image", help="проверить генератор картинки")
+    p_image.add_argument("--prompt", default="", help="свой промпт на английском")
+    p_image.add_argument("--topic", default="", help="префикс uid темы из очереди — промпт соберёт модель")
+    p_image.set_defaults(func=cmd_image)
 
     p_digest = sub.add_parser("digest", help="дайджест за сутки")
     p_digest.add_argument("--hours", type=float, default=24)

@@ -49,10 +49,33 @@ publishing:
   daily_max: 6                     # максимум постов в сутки
   min_gap_minutes: 90              # минимальный интервал между постами
   max_per_run: 1                   # сколько постов отправляем за один запуск
-  attach_images: true
-  image_max_bytes: 2500000
   footer: ""                       # подпись канала, например "— Ti IT"
   link_button: false               # false — ссылка текстом в конце поста
+
+media:
+  attach_media: true               # false = всегда текст без вложений
+  prefer: video                    # video | photo | none — что ставить в приор, если есть и то и то
+  use_source_video: true           # ролик из фида/страницы (только прямые mp4/webm/mov)
+  use_source_photo: true           # og:image / media:content источника
+  image_max_bytes: 2500000
+  video_max_bytes: 45000000        # лимит загрузки бота 50 МБ, берём с запасом
+  timeout_http: 30
+  keep_days: 3                     # файлы в media/ старее этого срока удаляются после запуска
+  dry_generate: false              # генерировать ли картинки в --dry-run (на GPU это минуты)
+  # Генерация через Freefield (ComfyUI) на этой машине. Работает только при запущенном
+  # backend: python tools/local_backend.py serve D:\AI\freefield-comfy --port 8001 -- --lowvram
+  # Из GitHub Actions до этого порта достать нельзя — там генерация молча пропускается.
+  image:
+    generate: true
+    base_url: http://127.0.0.1:8001
+    freefield_dir: D:\AI\freefield
+    app: z-image                   # единственный image-app, веса которого лежат на 6 ГБ (FLUX Klein требует 17.8 ГБ)
+    width: 1280
+    height: 768                    # z-image принимает только 768/1024/1280/1536
+    steps: 8
+    timeout: 1500                  # секунд на одну генерацию: первая ходка грузит 11 ГБ весов
+    use_llm_prompt: true
+    style: "editorial illustration for a technology news channel, clean composition, dramatic light, muted palette"
 
 fallback:
   publish_without_llm: false       # при недоступном Gemini ничего не публикуем, ждём следующий запуск
