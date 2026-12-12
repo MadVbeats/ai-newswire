@@ -96,15 +96,26 @@ class Telegram:
         return self.call("getMe")
 
     def check_channel(self, chat_id: str) -> dict[str, Any]:
-        """Проверка для doctor: бот добавлен в канал админом и может постить."""
+        """Проверка для doctor: бот видит канал и может в нём писать.
+
+        getChat отдаёт can_send_message (Bot API 7.2+): "allowed" | "restricted".
+        Поле can_post_messages есть только у ChatMember, у getChat его нет.
+        """
         try:
             chat = self.call("getChat", {"chat_id": chat_id})
         except TelegramError as exc:
             raise TelegramError(f"канал {chat_id} недоступен боту: {exc}") from exc
-        rights = chat.get("can_post_messages")
-        if chat.get("type") in ("channel", "supergroup") and rights is False:
-            raise TelegramError(f"бот не может постить в {chat_id}: выдайте право Post Messages")
+        if str(chat.get("can_send_message") or "") == "restricted":
+            raise TelegramError(
+                f"бот не может постить в {chat_id}: добавь его админом с правом Post Messages"
+            )
         return chat
+
+    def ping(self, chat_id: str, text: str = "🔧 Проверка ai-newswire: этот пост сейчас удалится.") -> int:
+        """Боевая проверка прав: публикует и тут же удаляет служебное сообщение."""
+        message_id = self.send(chat_id, text, preview=False)
+        self.delete_message(chat_id, message_id)
+        return message_id
 
     def delete_message(self, chat_id: str, message_id: int) -> None:
         try:

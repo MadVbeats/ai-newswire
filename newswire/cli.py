@@ -141,7 +141,11 @@ def cmd_doctor(args: argparse.Namespace) -> int:
             print(f"  бот: @{me.get('username')}")
             if settings.chat_id:
                 chat = tg.check_channel(settings.chat_id)
-                print(f"  канал: {chat.get('title')} (тип {chat.get('type')}, постить можно: {chat.get('can_post_messages')})")
+                allowed = chat.get("can_send_message") or "getChat не отдаёт права — нужен --test-post"
+                print(f"  канал: {chat.get('title')} (тип {chat.get('type')}, публикация: {allowed})")
+                if args.test_post:
+                    tg.ping(settings.chat_id)
+                    print("  тест-пост: опубликован и удалён — права подтверждены")
         except TelegramError as exc:
             problems.append(f"telegram: {exc}")
             print(f"  telegram: ОШИБКА {exc}")
@@ -260,6 +264,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_fetch.set_defaults(func=cmd_fetch)
 
     p_doctor = sub.add_parser("doctor", help="проверка ключей и канала")
+    p_doctor.add_argument(
+        "--test-post", action="store_true", help="опубликовать и сразу удалить служебное сообщение в канал"
+    )
     p_doctor.set_defaults(func=cmd_doctor)
 
     p_publish = sub.add_parser("publish", help="отдать одну тему из очереди")

@@ -49,6 +49,16 @@ def load_dotenv(path: Path | None = None) -> None:
             os.environ[key] = value
 
 
+def normalize_chat(value: str) -> str:
+    """Bot API ждёт канал как @username или как число (-100xxxxxxxxxx). Учимся обоим вариантам."""
+    value = (value or "").strip()
+    if not value:
+        return ""
+    if value.startswith("@") or value.lstrip("-").isdigit():
+        return value
+    return "@" + value
+
+
 @dataclass
 class Settings:
     """Доступ к settings.yaml + переменные окружения."""
@@ -69,11 +79,11 @@ class Settings:
 
     @property
     def chat_id(self) -> str:
-        return self.env.get("CHAT_ID", "")
+        return normalize_chat(self.env.get("CHAT_ID", ""))
 
     @property
     def admin_chat_id(self) -> str:
-        return self.env.get("ADMIN_CHAT_ID", "")
+        return normalize_chat(self.env.get("ADMIN_CHAT_ID", ""))
 
     @property
     def api_key(self) -> str:

@@ -139,6 +139,32 @@ def test_state_prune_removes_old_seen(tmp_path: Path):
     assert "fresh" in state.seen
 
 
+def test_normalize_chat_accepts_username_and_numeric_id():
+    from newswire.config import Settings, normalize_chat
+
+    assert normalize_chat("neuronal_helper") == "@neuronal_helper"
+    assert normalize_chat("@neuronal_helper") == "@neuronal_helper"
+    assert normalize_chat("-1001234567890") == "-1001234567890"
+    assert normalize_chat("  ") == ""
+    assert Settings(env={"CHAT_ID": "neuronal_helper"}).chat_id == "@neuronal_helper"
+
+
+def test_check_channel_blocks_restricted():
+    from newswire.telegram_api import Telegram, TelegramError
+
+    tg = Telegram("token")
+    tg.call = lambda method, payload=None: {
+        "type": "channel",
+        "title": "К",
+        "can_send_message": "restricted",
+    }
+    try:
+        tg.check_channel("@c")
+    except TelegramError:
+        return
+    raise AssertionError("ожидался TelegramError при restricted")
+
+
 def test_strip_tags_and_clean_title():
     assert strip_tags("<p>Привет <b>мир</b></p>") == "Привет мир"
     assert clean_title("OpenAI выпустила Sora 3 - The Verge") == "OpenAI выпустила Sora 3"
