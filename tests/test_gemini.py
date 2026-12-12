@@ -23,14 +23,19 @@ def make(payloads: list[Any], statuses: list[int] | None = None, **kwargs: Any):
 
     def handler(request: httpx.Request) -> httpx.Response:
         calls.append(request)
-        index = len(calls) - 1
+        index = min(len(calls) - 1, len(payloads) - 1)
         status = (statuses or [200] * len(payloads))[index]
         payload = payloads[index]
         if status == 200:
             return httpx.Response(status, json=payload)
         return httpx.Response(status, json=payload if isinstance(payload, dict) else {"error": payload})
 
-    client = Gemini("SECRET_KEY", transport=httpx.MockTransport(handler), **kwargs)
+    defaults: dict[str, Any] = {
+        "score_model": "gemini-test-lite",
+        "write_model": "gemini-test",
+    }
+    defaults.update(kwargs)
+    client = Gemini("SECRET_KEY", transport=httpx.MockTransport(handler), **defaults)
     return client, calls
 
 
@@ -42,15 +47,15 @@ def test_json_call_returns_parsed_object():
     assert client.prompt_tokens == 120 and client.output_tokens == 40
     url = str(calls[0].url)
     assert "generativelanguage.googleapis.com" in url
-    assert "gemini-2.5-flash-lite" in url
+    assert "models/gemini-test-lite:generateContent" in url
     assert calls[0].url.params["key"] == "SECRET_KEY"
 
 
 def test_write_task_uses_write_model():
     client, calls = make([body('{"title": "x"}')])
     client.json(system="s", user="u", task="write")
-    assert "models/gemini-2.5-flash:generateContent" in str(calls[0].url)
-    assert "flash-lite" not in str(calls[0].url)
+    assert "models/gemini-test:generateContent" in str(calls[0].url)
+    assert "lite" not in str(calls[0].url)
 
 
 def test_payload_carries_system_instruction_and_json_mime():
@@ -101,6 +106,41 @@ def test_daily_cap_stops_requests():
     with pytest.raises(LLMPoolExhausted):
         client.json(system="s", user="u")
     assert calls == []
+
+
+def test_falls_back_to_next_model_on_404():
+    client, calls = make(
+        [{"error": {"message": "This model is no longer available to new users"}}, body('{"items": []}')],
+        statuses=[404, 200],
+        fallbacks={"score": ["gemini-backup"]},
+    )
+    assert client.json(system="s", user="u", task="score") == {"items": []}
+    assert "gemini-test-lite" in str(calls[0].url)
+    assert "gemini-backup" in str(calls[1].url)
+    assert client.active_model["score"] == "gemini-backup"
+
+
+def test_drops_thinking_config_when_rejected():
+    client, calls = make(
+        [{"error": {"message": "Request contains an invalid argument"}}, body('{"items": []}')],
+        statuses=[400, 200],
+        thinking={"score": {"thinkingBudget": 0}},
+    )
+    assert client.json(system="s", user="u", task="score") == {"items": []}
+    assert "thinkingConfig" in json.loads(calls[0].content)["generationConfig"]
+    assert "thinkingConfig" not in json.loads(calls[1].content)["generationConfig"]
+
+
+def test_remembers_working_model_between_calls():
+    client, calls = make(
+        [{"error": {"message": "gone"}}, body('{"a": 1}'), body('{"a": 2}')],
+        statuses=[404, 200, 200],
+        fallbacks={"score": ["gemini-backup"]},
+    )
+    assert client.json(system="s", user="u", task="score") == {"a": 1}
+    assert client.json(system="s", user="u", task="score") == {"a": 2}
+    assert "gemini-backup" in str(calls[1].url)
+    assert "gemini-backup" in str(calls[2].url)
 
 
 def test_missing_key_disables_client():

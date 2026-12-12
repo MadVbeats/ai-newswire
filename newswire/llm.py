@@ -44,14 +44,18 @@ class Gemini:
     """Тонкий REST-клиент к Gemini: JSON-режим, ретраи, учёт запросов.
 
     SDK не тянем — endpoints и формат тела стабильны, а зависимостей в Actions меньше.
+    Google регулярно закрывает старые модели для новых ключей (404 "no longer available"),
+    поэтому на каждую задачу есть цепочка запасных моделей.
     """
 
     def __init__(
         self,
         api_key: str,
         *,
-        score_model: str = "gemini-2.5-flash-lite",
-        write_model: str = "gemini-2.5-flash",
+        score_model: str = "gemini-3.5-flash-lite",
+        write_model: str = "gemini-3.5-flash",
+        fallbacks: dict[str, list[str]] | None = None,
+        thinking: dict[str, dict[str, Any] | None] | None = None,
         daily_cap: int = 400,
         retries: int = 3,
         backoff: tuple[int, ...] | list[int] = (10, 30, 90),
@@ -62,6 +66,8 @@ class Gemini:
         self.api_key = api_key
         self.score_model = score_model
         self.write_model = write_model
+        self.fallbacks = {key: list(value or []) for key, value in (fallbacks or {}).items()}
+        self.thinking = {key: value for key, value in (thinking or {}).items() if value}
         self.daily_cap = daily_cap
         self.retries = max(1, retries)
         self.backoff = list(backoff) or [10]
@@ -70,10 +76,16 @@ class Gemini:
         self.transport = transport
         self.prompt_tokens = 0
         self.output_tokens = 0
+        self.active_model: dict[str, str] = {}
 
     @property
     def enabled(self) -> bool:
         return bool(self.api_key)
+
+    def _candidates(self, task: str) -> list[str]:
+        primary = self.score_model if task == "score" else self.write_model
+        order = [self.active_model.get(task, ""), primary] + self.fallbacks.get(task, [])
+        return list(dict.fromkeys(model for model in order if model))
 
     def json(
         self,
@@ -88,40 +100,85 @@ class Gemini:
             raise LLMError("GOOGLE_API_KEY не задан")
         if self.requests_used >= self.daily_cap:
             raise LLMPoolExhausted(f"дневной лимит запросов ({self.daily_cap}) исчерпан")
-        model = self.score_model if task == "score" else self.write_model
-        payload = {
-            "systemInstruction": {"parts": [{"text": system}]},
-            "contents": [{"role": "user", "parts": [{"text": user}]}],
-            "generationConfig": {
-                "temperature": temperature,
-                "maxOutputTokens": max_output_tokens,
-                "responseMimeType": "application/json",
-            },
-        }
-        url = ENDPOINT.format(model=model)
         last_error = "неизвестная ошибка"
-        for attempt in range(self.retries):
-            try:
-                with httpx.Client(timeout=self.timeout, transport=self.transport) as client:
-                    resp = client.post(url, params={"key": self.api_key}, json=payload)
-            except httpx.HTTPError as exc:
-                last_error = f"сеть: {exc}"
-                self._sleep(attempt, resp=None)
-                continue
-            if resp.status_code == 429:
-                last_error = "429 rate limit"
-                self._sleep(attempt, resp=resp)
-                continue
-            if resp.status_code >= 500:
-                last_error = f"{resp.status_code} на стороне Google"
-                self._sleep(attempt, resp=resp)
-                continue
-            if resp.status_code >= 400:
-                raise LLMError(f"Gemini {resp.status_code}: {resp.text[:300]}")
-            self.requests_used += 1
-            data = resp.json()
-            return self._parse(data)
+        for model in self._candidates(task):
+            result, action, last_error = self._try_model(
+                model, task, system, user, temperature, max_output_tokens, last_error
+            )
+            if action == "ok":
+                self.active_model[task] = model
+                return result
+            if action == "next":
+                log.warning("Gemini: %s не подходит (%s) — беру следующую модель", model, last_error[:120])
         raise LLMError(f"Gemini: не удалось получить ответ ({last_error})")
+
+    def _try_model(
+        self,
+        model: str,
+        task: str,
+        system: str,
+        user: str,
+        temperature: float,
+        max_output_tokens: int,
+        last_error: str,
+    ) -> tuple[Any, str, str]:
+        config: dict[str, Any] = {
+            "temperature": temperature,
+            "maxOutputTokens": max_output_tokens,
+            "responseMimeType": "application/json",
+        }
+        thinking = dict(self.thinking.get(task) or {})
+        attempt = 0
+        while attempt < self.retries:
+            payload = {
+                "systemInstruction": {"parts": [{"text": system}]},
+                "contents": [{"role": "user", "parts": [{"text": user}]}],
+                "generationConfig": {**config, **({"thinkingConfig": thinking} if thinking else {})},
+            }
+            resp = self._request(model, payload)
+            if resp is None:
+                last_error = "сеть недоступна"
+                self._sleep(attempt, None)
+                attempt += 1
+                continue
+            if resp.status_code == 200:
+                self.requests_used += 1
+                try:
+                    return self._parse(resp.json()), "ok", last_error
+                except LLMError as exc:
+                    # обрезанный/не-JSON ответ — поведение модели, повтор того же запроса ничего
+                    # не даст: сразу пробуем следующую модель из цепочки
+                    return None, "next", str(exc)
+            if resp.status_code == 404:
+                return None, "next", self._detail(resp) or f"модель {model} недоступна"
+            if resp.status_code == 400 and thinking:
+                # часть моделей (например lite) не принимает thinkingBudget — повторяем без него
+                log.info("Gemini %s: thinkingConfig отклонён, пробую без него", model)
+                thinking = {}
+                continue
+            if resp.status_code == 429 or resp.status_code >= 500:
+                last_error = self._detail(resp) or f"HTTP {resp.status_code}"
+                self._sleep(attempt, resp=resp)
+                attempt += 1
+                continue
+            raise LLMError(f"Gemini {resp.status_code}: {resp.text[:300]}")
+        return None, "next", last_error
+
+    def _request(self, model: str, payload: dict[str, Any]) -> httpx.Response | None:
+        url = ENDPOINT.format(model=model)
+        try:
+            with httpx.Client(timeout=self.timeout, transport=self.transport) as client:
+                return client.post(url, params={"key": self.api_key}, json=payload)
+        except httpx.HTTPError as exc:
+            log.debug("Gemini %s: %s", model, exc)
+            return None
+
+    @staticmethod
+    def _detail(resp: httpx.Response) -> str:
+        try:
+            return str((resp.json().get("error") or {}).get("message", ""))[:200]
+        except ValueError:
+            return resp.text[:200]
 
     def _sleep(self, attempt: int, resp: httpx.Response | None) -> None:
         delay = float(self.backoff[min(attempt, len(self.backoff) - 1)])

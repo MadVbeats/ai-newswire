@@ -46,8 +46,10 @@ def _gemini(settings: Any, state: State) -> Gemini:
     usage = state.llm_usage
     return Gemini(
         settings.api_key,
-        score_model=str(llm_cfg.get("score_model", "gemini-2.5-flash-lite")),
-        write_model=str(llm_cfg.get("write_model", "gemini-2.5-flash")),
+        score_model=str(llm_cfg.get("score_model", "gemini-3.5-flash-lite")),
+        write_model=str(llm_cfg.get("write_model", "gemini-3.5-flash")),
+        fallbacks={key: list(value or []) for key, value in (llm_cfg.get("model_fallbacks") or {}).items()},
+        thinking=dict(llm_cfg.get("thinking") or {}),
         daily_cap=int(llm_cfg.get("daily_request_cap", 400)),
         retries=int(llm_cfg.get("retries", 3)),
         backoff=list(llm_cfg.get("retry_backoff", [10, 30, 90])),
