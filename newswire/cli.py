@@ -239,11 +239,10 @@ def cmd_digest(args: argparse.Namespace) -> int:
 
 
 def _sync(state: State, llm: Gemini) -> None:
-    usage = state.llm_usage
-    usage["day"] = day_key("UTC")
-    usage["requests"] = int(usage.get("requests", 0)) + llm.requests_used
-    usage["prompt_tokens"] = int(usage.get("prompt_tokens", 0)) + llm.prompt_tokens
-    usage["output_tokens"] = int(usage.get("output_tokens", 0)) + llm.output_tokens
+    """Плюсуем расход Gemini к счётчику суток (с переносом на новый день)."""
+    from .pipeline import _sync_llm_usage
+
+    _sync_llm_usage(state, llm, time.time())
     state.save()
 
 

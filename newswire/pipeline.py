@@ -292,14 +292,18 @@ def _try_photo(post: Any, cfg: dict[str, Any]) -> tuple[str, bytes, str] | None:
 
 
 def _sync_llm_usage(state: State, llm: Gemini | None, now: float) -> None:
-    """Считаем запросы Gemini на сутки вперёд: лимиты бесплатного тарифа заканчиваются внезапно."""
+    """Считаем запросы Gemini на сутки: без этого дневной лимит бесплатного тарифа не срабатывает.
+
+    Сброс на новый день не должен «съедать» счётчик текущего запуска — иначе requests всегда 0 и
+    daily_request_cap никогда не наступает.
+    """
     if llm is None:
         return
     day = day_key("UTC", now)
     usage = state.llm_usage
     if usage.get("day") != day:
         state.data["llm"] = {"day": day, "requests": 0, "prompt_tokens": 0, "output_tokens": 0}
-        return
+        usage = state.llm_usage
     usage["requests"] = int(usage.get("requests", 0)) + llm.requests_used
     usage["prompt_tokens"] = int(usage.get("prompt_tokens", 0)) + llm.prompt_tokens
     usage["output_tokens"] = int(usage.get("output_tokens", 0)) + llm.output_tokens

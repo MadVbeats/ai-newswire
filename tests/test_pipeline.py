@@ -32,6 +32,7 @@ class FakeGemini:
         self.dups = dups
 
     def json(self, *, system: str, user: str, task: str = "score", **_: Any) -> Any:
+        self.requests_used = int(self.requests_used) + 1
         payload = json.loads(user)
         if task == "score":
             rows = payload["items"]
@@ -216,6 +217,15 @@ def test_scoring_stops_after_repeated_failures() -> None:
     assert kept == []
     assert any("скоринг прерван" in error for error in errors)
     assert sum("score:" in error for error in errors) == 2
+
+
+def test_llm_usage_counter_accumulates(patched) -> None:
+    """Без счётчика дневный лимит запросов Gemini никогда не наступает."""
+    state, now = patched
+    pipeline.run(state, make_settings(), llm=FakeGemini(), dry_run=True, now=now)
+    usage = state.llm_usage
+    assert usage["day"]
+    assert usage["requests"] >= 1
 
 
 def test_no_llm_keeps_queue_and_skips_publish(patched) -> None:

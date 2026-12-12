@@ -32,10 +32,10 @@ llm:
   thinking:
     score: null
     write: {thinkingBudget: 0}
-  score_batch: 20
+  score_batch: 16                  # 20 тем в пачке иногда не влезали в лимит вывода и JSON обрезался
   temperature_score: 0.1
   temperature_write: 0.6
-  max_output_tokens_score: 4000
+  max_output_tokens_score: 6000
   max_output_tokens_write: 1200
   daily_request_cap: 400           # страховка от бесконечных ретраев на бесплатном тарифе
   retries: 3

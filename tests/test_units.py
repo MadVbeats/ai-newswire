@@ -71,6 +71,19 @@ def test_render_post_cuts_at_sentence_boundary():
     assert "…" not in body
 
 
+def test_render_post_drops_paragraph_that_does_not_fit():
+    text = render_post(
+        title="Тема",
+        paragraphs=["Короткий первый абзац.", "Средний абзац. " * 60, "Финальный абзац."],
+        url="https://e.ru/a",
+        source_name="E",
+        category="models",
+    )
+    assert "…" not in text
+    assert "Короткий первый абзац." in text
+    assert "Финальный абзац." not in text
+
+
 def test_parse_windows_and_overnight():
     windows = parse_windows(["08:30-23:30", "bad spec"])
     assert windows == [(8, 30, 23, 30)]

@@ -48,8 +48,12 @@ def render_post(
         if room < 80:
             break
         if len(cleaned) > room:
-            # обрезаем по границе предложения: «…» посреди мысли в опубликованном посте выглядит ломано
-            cleaned = cut_sentences(cleaned, room)
+            if not body:
+                # первый абзац не влезает целиком — режем по границе предложения, иначе поста нет
+                cleaned = cut_sentences(cleaned, room)
+            else:
+                # обрывать мысль на «выросли в 3…» хуже, чем не досказать последний абзац
+                break
         body.append(escape_html(cleaned))
         used += len(cleaned) + (2 if len(body) > 1 else 0)
     if not body:
