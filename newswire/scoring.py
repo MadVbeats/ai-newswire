@@ -36,6 +36,7 @@ def score_items(
     system = load_prompt("score")
     prompt_items = summarize_for_llm(items, int(pipeline_cfg.get("excerpt_chars", 400)), now)
     scored: dict[int, dict[str, Any]] = {}
+    failures = 0
 
     for batch in _chunks(list(enumerate(prompt_items)), int(llm_cfg.get("score_batch", 20))):
         user = json.dumps(
@@ -57,8 +58,14 @@ def score_items(
             break
         except LLMError as exc:
             errors.append(f"score: {exc}")
+            failures += 1
             log.warning("пачка скоринга не получилась: %s", exc)
+            if failures >= int(llm_cfg.get("max_batch_failures", 2)):
+                errors.append(f"скоринг прерван: {failures} пачек подряд без ответа")
+                log.warning("скоринг прерван после %d неудачных пачек", failures)
+                break
             continue
+        failures = 0
         rows = data.get("items") if isinstance(data, dict) else data
         if not isinstance(rows, list):
             errors.append("score: неверная форма ответа")

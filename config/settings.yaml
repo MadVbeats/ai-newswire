@@ -40,6 +40,8 @@ llm:
   daily_request_cap: 400           # страховка от бесконечных ретраев на бесплатном тарифе
   retries: 3
   retry_backoff: [10, 30, 90]
+  call_budget: 150                 # секунд на один вызов модели вместе с запасными моделями
+  max_batch_failures: 2            # после стольких неудачных пачек скоринг прекращает цикл
 
 publishing:
   tz: Europe/Moscow

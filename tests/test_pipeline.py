@@ -194,6 +194,30 @@ def test_consolidate_removes_same_story_from_queue(patched) -> None:
     assert report.skipped and report.skipped[-1][1].startswith("повтор сюжета")
 
 
+def test_scoring_stops_after_repeated_failures() -> None:
+    """Когда модели нет (сбой прокси/лимита), цикл не должен молоть все пачки по кругу."""
+    from newswire.llm import LLMError
+    from newswire.scoring import score_items
+
+    class BrokenGemini:
+        enabled = True
+        requests_used = 0
+        prompt_tokens = 0
+        output_tokens = 0
+
+        def json(self, **_: Any) -> Any:
+            raise LLMError("сеть: ConnectError: [SSL: UNEXPECTED_EOF_WHILE_READING]")
+
+    now = time.time()
+    items = make_items(now) * 20
+    kept, errors = score_items(
+        BrokenGemini(), items, {"score_batch": 20, "max_batch_failures": 2}, {}, now
+    )
+    assert kept == []
+    assert any("скоринг прерван" in error for error in errors)
+    assert sum("score:" in error for error in errors) == 2
+
+
 def test_no_llm_keeps_queue_and_skips_publish(patched) -> None:
     state, now = patched
     report = pipeline.run(state, make_settings(), llm=None, dry_run=True, now=now)

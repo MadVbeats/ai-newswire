@@ -60,6 +60,7 @@ class Gemini:
         retries: int = 3,
         backoff: tuple[int, ...] | list[int] = (10, 30, 90),
         timeout: float = 90.0,
+        call_budget: float = 150.0,
         requests_used: int = 0,
         transport: httpx.BaseTransport | None = None,
     ) -> None:
@@ -72,6 +73,7 @@ class Gemini:
         self.retries = max(1, retries)
         self.backoff = list(backoff) or [10]
         self.timeout = timeout
+        self.call_budget = call_budget
         self.requests_used = requests_used
         self.transport = transport
         self.prompt_tokens = 0
@@ -102,9 +104,13 @@ class Gemini:
             raise LLMPoolExhausted(f"дневной лимит запросов ({self.daily_cap}) исчерпан")
         last_error = "неизвестная ошибка"
         kind = "score" if task in ("score", "dedup") else "write"
+        deadline = time.monotonic() + self.call_budget
         for model in self._candidates(kind):
+            if time.monotonic() >= deadline:
+                last_error = f"бюджет времени {self.call_budget:.0f} с исчерпан"
+                break
             result, action, last_error = self._try_model(
-                model, kind, system, user, temperature, max_output_tokens, last_error
+                model, kind, system, user, temperature, max_output_tokens, last_error, deadline
             )
             if action == "ok":
                 self.active_model[kind] = model
@@ -122,6 +128,7 @@ class Gemini:
         temperature: float,
         max_output_tokens: int,
         last_error: str,
+        deadline: float,
     ) -> tuple[Any, str, str]:
         config: dict[str, Any] = {
             "temperature": temperature,
@@ -131,15 +138,18 @@ class Gemini:
         thinking = dict(self.thinking.get(task) or {})
         attempt = 0
         while attempt < self.retries:
+            if time.monotonic() >= deadline:
+                return None, "next", f"бюджет времени на запрос исчерпан ({self.call_budget:.0f} с)"
             payload = {
                 "systemInstruction": {"parts": [{"text": system}]},
                 "contents": [{"role": "user", "parts": [{"text": user}]}],
                 "generationConfig": {**config, **({"thinkingConfig": thinking} if thinking else {})},
             }
-            resp = self._request(model, payload)
+            resp, net_error = self._request(model, payload)
             if resp is None:
-                last_error = "сеть недоступна"
-                self._sleep(attempt, None)
+                last_error = f"сеть: {net_error}"
+                log.info("Gemini %s: %s", model, last_error[:160])
+                self._sleep(min(attempt, 1), resp=None, cap=5.0)
                 attempt += 1
                 continue
             if resp.status_code == 200:
@@ -165,14 +175,15 @@ class Gemini:
             raise LLMError(f"Gemini {resp.status_code}: {resp.text[:300]}")
         return None, "next", last_error
 
-    def _request(self, model: str, payload: dict[str, Any]) -> httpx.Response | None:
+    def _request(self, model: str, payload: dict[str, Any]) -> tuple[httpx.Response | None, str]:
         url = ENDPOINT.format(model=model)
         try:
             with httpx.Client(timeout=self.timeout, transport=self.transport) as client:
-                return client.post(url, params={"key": self.api_key}, json=payload)
+                return client.post(url, params={"key": self.api_key}, json=payload), ""
         except httpx.HTTPError as exc:
-            log.debug("Gemini %s: %s", model, exc)
-            return None
+            # настоящую причину (сброс TLS, DNS, таймаут) обязательно видно в ошибке — иначе
+            # при блокировке прокси/сети оператор увидит бесполезное «сеть недоступна»
+            return None, f"{type(exc).__name__}: {str(exc)[:160]}"
 
     @staticmethod
     def _detail(resp: httpx.Response) -> str:
@@ -181,7 +192,7 @@ class Gemini:
         except ValueError:
             return resp.text[:200]
 
-    def _sleep(self, attempt: int, resp: httpx.Response | None) -> None:
+    def _sleep(self, attempt: int, resp: httpx.Response | None, cap: float = 120.0) -> None:
         delay = float(self.backoff[min(attempt, len(self.backoff) - 1)])
         if resp is not None:
             retry_after = resp.headers.get("retry-after")
@@ -190,8 +201,9 @@ class Gemini:
                     delay = max(delay, float(retry_after))
                 except ValueError:
                     pass
+        delay = min(delay, cap)
         log.warning("Gemini: пауза %.0f c перед ретраем #%d", delay, attempt + 1)
-        time.sleep(min(delay, 120.0))
+        time.sleep(delay)
 
     def _parse(self, data: dict[str, Any]) -> Any:
         usage = data.get("usageMetadata") or {}

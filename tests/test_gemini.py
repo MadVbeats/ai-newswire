@@ -143,6 +143,39 @@ def test_remembers_working_model_between_calls():
     assert "gemini-backup" in str(calls[2].url)
 
 
+def test_network_error_is_surfaced_with_reason():
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("[SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol")
+
+    client = Gemini(
+        "K",
+        transport=httpx.MockTransport(handler),
+        fallbacks={"score": []},
+        retries=2,
+    )
+    with pytest.raises(LLMError, match="ConnectError"):
+        client.json(system="s", user="u", task="score")
+
+
+def test_call_budget_stops_the_chain(monkeypatch):
+    monkeypatch.setattr("newswire.llm.time.sleep", lambda value: None)
+    calls: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        return httpx.Response(503, json={"error": {"message": "boom"}})
+
+    client = Gemini(
+        "K",
+        transport=httpx.MockTransport(handler),
+        call_budget=0,
+        fallbacks={"score": ["gemini-backup"]},
+    )
+    with pytest.raises(LLMError, match="бюджет времени"):
+        client.json(system="s", user="u", task="score")
+    assert calls == []
+
+
 def test_missing_key_disables_client():
     client = Gemini("")
     assert client.enabled is False
