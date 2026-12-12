@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from .textutil import escape_html, truncate
+from .textutil import cut_sentences, escape_html, truncate
 
 MAX_POST_LEN = 1000
 
@@ -48,7 +48,8 @@ def render_post(
         if room < 80:
             break
         if len(cleaned) > room:
-            cleaned = truncate(cleaned, room)
+            # обрезаем по границе предложения: «…» посреди мысли в опубликованном посте выглядит ломано
+            cleaned = cut_sentences(cleaned, room)
         body.append(escape_html(cleaned))
         used += len(cleaned) + (2 if len(body) > 1 else 0)
     if not body:

@@ -57,6 +57,20 @@ def test_render_post_truncates_long_body_keeps_link():
     assert text.count("<a href=") == 1
 
 
+def test_render_post_cuts_at_sentence_boundary():
+    long_paragraph = "Это первое предложение поста. " * 60
+    text = render_post(
+        title="Заголовок",
+        paragraphs=[long_paragraph, "Второй абзац."],
+        url="https://e.ru/a",
+        source_name="E",
+        category="dev",
+    )
+    body = text.split("\n\n")[1]
+    assert body.endswith(".")
+    assert "…" not in body
+
+
 def test_parse_windows_and_overnight():
     windows = parse_windows(["08:30-23:30", "bad spec"])
     assert windows == [(8, 30, 23, 30)]
