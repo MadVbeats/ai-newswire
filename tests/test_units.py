@@ -139,6 +139,16 @@ def test_publish_blocked_by_gap():
     assert "пауза" in reason
 
 
+def test_gap_message_shows_minutes_not_seconds():
+    """Осталось 60 из 90 минут — в статусе должно быть 60, а не 3600."""
+    now = datetime(2026, 12, 12, 12, 0, tzinfo=ZoneInfo("Europe/Moscow")).timestamp()
+    state = make_state(**{"last_publish_ts": now - 30 * 60})
+    state["counters"]["day"] = day_key("Europe/Moscow", now)
+    allowed, reason = publish_allowed(state, CFG, now)
+    assert not allowed
+    assert "пауза 60 мин" in reason
+
+
 def test_day_key_uses_channel_timezone():
     now = datetime(2026, 12, 12, 0, 30, tzinfo=ZoneInfo("UTC")).timestamp()
     assert day_key("Europe/Moscow", now) == "2026-12-12"

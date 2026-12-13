@@ -68,7 +68,8 @@ def publish_allowed(state_data: dict[str, Any], cfg: dict[str, Any], now_ts: flo
     gap = float(cfg.get("min_gap_minutes", 90)) * 60
     since = now_ts - float(state_data.get("last_publish_ts", 0) or 0)
     if since < gap:
-        return False, f"пауза {int(gap - since)} мин до следующего поста"
+        # gap и since в секундах: без деления статус вводит в заблуждение («пауза 1242 мин» вместо 21)
+        return False, f"пауза {int((gap - since) / 60)} мин до следующего поста"
     return True, "ok"
 
 
