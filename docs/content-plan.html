@@ -65,7 +65,8 @@ footer { margin-top:36px; padding-top:16px; border-top:1px solid var(--line); co
 <tbody>
 <tr><td>Модели и исследования ИИ</td><td><span class="tag">#модели</span> <span class="tag">#исследования</span></td><td>35%</td><td>OpenAI, Google AI, DeepMind, HF Daily Papers, arXiv, The Decoder</td></tr>
 <tr><td>Релизы продуктов</td><td><span class="tag">#релизы</span></td><td>20%</td><td>TechCrunch, The Verge, Ars Technica, блоги вендоров</td></tr>
-<tr><td>Железо и облака</td><td><span class="tag">#железо</span></td><td>12%</td><td>NVIDIA, EE Times, Phoronix, 3DNews, Computerra</td></tr>
+<tr><td>Железо и компоненты</td><td><span class="tag">#железо</span></td><td>10%</td><td>NVIDIA, EE Times, Phoronix, TSMC-повестка</td></tr>
+<tr><td>Устройства и техника</td><td><span class="tag">#гаджеты</span></td><td>12%</td><td>Verge Gadgets/Tech, Engadget, MacRumors, XDA, TechRadar, 3DNews, Electrek</td></tr>
 <tr><td>Безопасность</td><td><span class="tag">#безопасность</span></td><td>12%</td><td>BleepingComputer, Dark Reading, Habr</td></tr>
 <tr><td>Бизнес и деньги</td><td><span class="tag">#бизнес</span></td><td>10%</td><td>TechCrunch, VC.ru, сделки и раунды</td></tr>
 <tr><td>Разработка и инструменты</td><td><span class="tag">#разработка</span> <span class="tag">#инструменты</span></td><td>8%</td><td>InfoQ, GitHub Blog/Trending, Lobsters, Simon Willison</td></tr>
@@ -86,6 +87,14 @@ footer { margin-top:36px; padding-top:16px; border-top:1px solid var(--line); co
 <li><b>Нет вечернего дайджеста:</b> команда <code>digest</code> реализована, но локально запланирован только
 цикл постов — задача на дайджест не поставлена.</li>
 <li><b>Ноль ручных вставок:</b> полностью автоматическая лента монотонна — одна структура, одна длина.</li>
+<li><b>Устройства не проходили фильтр:</b> из 15 тестовых device-заголовков гейт резал 5 (наушники Sony,
+PlayStation 6, часы Xiaomi, колонка Bose, электромобиль Mercedes). Исправлено 13.12: расширена группа
+<code>gadgets</code>, добавлена рубрика <span class="tag">#гаджеты</span>, подключены 6 живых фидов
+(Verge Gadgets/Tech, XDA, MacRumors, TechRadar, Electrek), в <code>hard_block</code> попали «how to watch»,
+«low price», «top stories», а обзоры и «I tested…» теряют 18 баллов приоритета.
+Проверка на живой новости: модель сама поставила <code>cat=gadgets</code>, 72 балла, пост вышел с тегом
+<code>#гаджеты</code>. Мёртвые кандидаты: iXBT 404, Notebookcheck 404/403, hi-tech.mail.ru 404,
+Gizmodo 403, Tom's Guide 404.</li>
 </ul>
 </div>
 
@@ -96,7 +105,7 @@ footer { margin-top:36px; padding-top:16px; border-top:1px solid var(--line); co
 <tbody>
 <tr><td><b>вс 13.12</b></td><td>—</td><td>15:00 OpenAI vs поставщики данных · 78 · #бизнес<br>17:00 утечка EVE Online · 78 · #безопасность<br>19:30 Хуанг и Конгресс · 78 · #право<br>21:30 Qwen4-35B · 75 · #модели</td><td>решить, пропускать ли GGUF-клоны</td></tr>
 <tr><td><b>пн 14.12</b></td><td>дайджест</td><td>гипотеза Римана · 78 · #исследования<br>криптографы против лабораторий · 75 · #безопасность<br>OpenFace · 75 · #разработка</td><td>—</td></tr>
-<tr><td><b>вт 15.12</b></td><td>дайджест</td><td>дефицит памяти и ИИ-агенты · 72 · #железо<br>3D-САПР-ядро на Rust · 72 · #разработка<br>PostHog о взломе · 70 · #безопасность</td><td>—</td></tr>
+<tr><td><b>вт 15.12</b></td><td>дайджест</td><td>дефицит памяти и ИИ-агенты · 72 · #железо<br>3D-САПР-ядро на Rust · 72 · #разработка<br>PostHog о взломе · 70 · #безопасность</td><td><b>«новинки недели»</b> — устройства одним постом (#гаджеты)</td></tr>
 <tr><td><b>ср 16.12</b></td><td>дайджест</td><td>2-3 темы дня по баллам</td><td><b>лонгрид недели</b> (20 минут)</td></tr>
 <tr><td><b>чт 17.12</b></td><td>дайджест</td><td>новости дня; playbook Британии · 72 · #право</td><td>—</td></tr>
 <tr><td><b>пт 18.12</b></td><td>дайджест</td><td>новости дня</td><td><b>«модели недели»</b> — 5 карточек HF/GitHub одним постом</td></tr>
@@ -156,5 +165,6 @@ hard_block:
 и чтение 3-4 черновиков перед боем.</p>
 
 <footer>Файл плана: <code>E:\projects\ai-newswire\docs\content-plan.md</code> · пайплайн:
-<code>E:\projects\ai-newswire</code> · статус канала: 3 поста, очередь 19 тем, цикл каждые 30 минут по планировщику Windows.</footer>
+<code>E:\projects\ai-newswire</code> · статус на 13.12 12:40: 3 поста в канале, очередь 20 тем, цикл каждые
+30 минут по планировщику Windows, рубрика <code>#гаджеты</code> подключена (коммиты 00e92c4, 04d7414).</footer>
 </div>
