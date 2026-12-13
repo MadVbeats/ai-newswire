@@ -21,6 +21,16 @@ rss:
   - {id: phoronix, name: "Phoronix", url: "https://www.phoronix.com/rss.php", weight: 0.85}
   - {id: eetimes, name: "EE Times", url: "https://www.eetimes.com/feed/", weight: 0.85}
 
+  # --- устройства, потребительская электроника и техника (проверено 13.12.2026: все отдают 200/XML) ---
+  # Мёртвые кандидаты, чтобы не пробовали снова: iXBT (404), Notebookcheck (404/403),
+  # hi-tech.mail.ru (404), digit.in (404), Gizmodo (403), gadgets360 (403), Tom's Guide (404).
+  - {id: theverge-gadgets, name: "The Verge Gadgets", url: "https://www.theverge.com/rss/gadgets/index.xml", weight: 1.05}
+  - {id: theverge-tech, name: "The Verge Tech", url: "https://www.theverge.com/rss/tech/index.xml", weight: 1.0}
+  - {id: xda, name: "XDA Developers", url: "https://www.xda-developers.com/feed/", weight: 0.75}
+  - {id: macrumors, name: "MacRumors", url: "https://www.macrumors.com/macrumors.xml", weight: 0.85}
+  - {id: techradar, name: "TechRadar", url: "https://www.techradar.com/rss", weight: 0.7}
+  - {id: electrek, name: "Electrek", url: "https://electrek.co/feed/", weight: 0.8}
+
   # --- первичные блоги лабораторий, вендоров и инженерных команд ---
   - {id: openai-news, name: "OpenAI", url: "https://openai.com/news/rss.xml", weight: 1.4, official: true}
   - {id: google-ai, name: "Google AI", url: "https://blog.google/technology/ai/rss/", weight: 1.3, official: true}

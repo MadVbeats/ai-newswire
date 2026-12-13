@@ -115,6 +115,114 @@ def test_pick_category_security():
     assert pick_category(["it"], mk("Обнаружена уязвимость в популярном cloud-провайдере", "")) == "security"
 
 
+def test_pick_category_gadgets():
+    assert pick_category(["gadgets"], mk("Samsung показала новый складной смартфон", "Galaxy Z")) == "gadgets"
+    assert pick_category(["gadgets"], mk("Nintendo готовит новую консоль", "приставка")) == "gadgets"
+    # устройство важнее компонента в том же заголовке
+    assert pick_category(["it"], mk("Apple выпустила MacBook Air на чипе M5", "ноутбук")) == "gadgets"
+    assert pick_category(["it"], mk("TSMC наращивает выпуск чипов", "процессор для дата-центров")) == "chips"
+
+
+def test_real_rules_pass_device_news():
+    """Регресс на боевой гейт: раньше эти заголовки отсеивались как off_topic."""
+    from newswire.config import load_rules, load_settings
+    from newswire.dedup import item_uid
+
+    rules = load_rules()
+    cfg = load_settings().section("pipeline")
+    now = time.time()
+    titles = [
+        ("Sony представила наушники WH-1000XM6 с шумоподавлением", "гарнитура поступит в продажу"),
+        ("PlayStation 6 официально анонсирована", "консоль Sony выходит в 2028 году"),
+        ("Xiaomi представила часы Watch S5 Pro", "носимая электроника с новым чипом"),
+        ("Bose показала колонку с пространственным звуком", "акустика для дома"),
+        ("Mercedes представил электрический внедорожник", "электромобиль с ИИ-салоном"),
+        ("Dyson выпустил робота-пылесос с манипулятором", "бытовая техника"),
+    ]
+    items = []
+    for index, (title, excerpt) in enumerate(titles):
+        url = f"https://3dnews.ru/news/device-{index}"
+        items.append(
+            Item(
+                uid=item_uid(url),
+                url=url,
+                title=title,
+                excerpt=excerpt,
+                kind="rss",
+                source_name="3DNews",
+                weight=0.85,
+                published_at=now - 3600,
+                fetched_at=now,
+            )
+        )
+    kept, dropped = prefilter(items, rules, cfg, now)
+    assert len(kept) == len(titles), dropped
+    assert {item.category for item in kept} == {"gadgets"}
+
+
+def test_real_rules_reject_lifestyle_junk():
+    """TechRadar/XDA приносят «как посмотреть» и скидки — это отсекается до LLM."""
+    from newswire.config import load_rules, load_settings
+    from newswire.dedup import item_uid
+
+    rules = load_rules()
+    cfg = load_settings().section("pipeline")
+    now = time.time()
+    titles = [
+        "How to watch UFC 335: Oliveira vs Lopes live stream and start time",
+        "AirPods 5 with wireless charging case hits $104 low price on Amazon",
+    ]
+    items = []
+    for index, title in enumerate(titles):
+        url = f"https://techradar.com/article/{index}"
+        items.append(
+            Item(
+                uid=item_uid(url),
+                url=url,
+                title=title,
+                excerpt="гаджет android смартфон наушники",
+                kind="rss",
+                source_name="TechRadar",
+                weight=0.7,
+                published_at=now - 3600,
+                fetched_at=now,
+            )
+        )
+    kept, dropped = prefilter(items, rules, cfg, now)
+    assert kept == []
+    assert dropped.get("hard_block") == len(titles)
+
+
+def test_junk_penalty_lowers_priority_without_dropping():
+    from newswire.config import load_rules, load_settings
+    from newswire.dedup import item_uid
+
+    rules = load_rules()
+    cfg = {**load_settings().section("pipeline"), "junk_penalty": 25}
+    now = time.time()
+
+    def build(title: str, slug: str) -> Item:
+        url = f"https://xda.ru/{slug}"
+        return Item(
+            uid=item_uid(url),
+            url=url,
+            title=title,
+            excerpt="новый android смартфон с чипом Snapdragon",
+            kind="rss",
+            source_name="XDA Developers",
+            weight=0.75,
+            published_at=now - 3600,
+            fetched_at=now,
+        )
+
+    news = build("Samsung выпустила смартфон Galaxy S27 с новым чипом", "news")
+    review = build("I tested the new Samsung Galaxy S27 smartphone for a week", "review")
+    kept, _ = prefilter([news, review], rules, cfg, now)
+    assert len(kept) == 2
+    by_slug = {item.url.rsplit("/", 1)[-1]: item for item in kept}
+    assert by_slug["news"].heuristic > by_slug["review"].heuristic
+
+
 def test_summarize_for_llm_compact_shape():
     item = mk("OpenAI показала новую LLM", "текст" * 300, engagement={"points": 120, "groups": 1})
     row = summarize_for_llm([item], excerpt_chars=100, now=time.time())[0]

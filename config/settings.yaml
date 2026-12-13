@@ -6,6 +6,7 @@ pipeline:
   queue_max: 25                    # потолок очереди недоставленных тем
   body_chars: 6000                 # сколько текста статьи отдаём модели на вход
   excerpt_chars: 400
+  junk_penalty: 18                 # на сколько снижать приоритет обзорам, «how to» и подборкам
   fetch_timeout: 25
   fetch_workers: 8
   article_body: true               # качать ли полный текст статьи (trafilatura)

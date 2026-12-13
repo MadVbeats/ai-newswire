@@ -166,6 +166,20 @@ def test_state_prune_removes_old_seen(tmp_path: Path):
     assert "fresh" in state.seen
 
 
+def test_render_post_uses_gadgets_hashtag():
+    from newswire.render import CATEGORY_TAGS
+
+    assert CATEGORY_TAGS["gadgets"] == "#гаджеты"
+    text = render_post(
+        title="Смартфон с новой батареей",
+        paragraphs=["Короткий абзац."],
+        url="https://e.ru/1",
+        source_name="3DNews",
+        category="gadgets",
+    )
+    assert "#гаджеты" in text
+
+
 def test_normalize_chat_accepts_username_and_numeric_id():
     from newswire.config import Settings, normalize_chat
 

@@ -13,7 +13,8 @@ from .textutil import truncate
 log = logging.getLogger("newswire.score")
 
 VALID_CATS = {
-    "models", "release", "research", "chips", "security", "business", "dev", "policy", "tools", "other"
+    "models", "release", "research", "chips", "gadgets", "security", "business", "dev", "policy",
+    "tools", "other",
 }
 
 

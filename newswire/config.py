@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -134,9 +135,30 @@ def load_sources() -> Sources:
     )
 
 
+def _clean_keyword_lists(data: Any, path: str = "") -> Any:
+    """Списки ключевых слов должны состоять из строк.
+
+    Строка вида `- review:` парсится YAML'ом как словарь, и падение происходит глубоко в фильтре,
+    где непонятно, что виноват конфиг. Здесь убираем такое и говорим, где именно ошибка.
+    """
+    if isinstance(data, dict):
+        return {key: _clean_keyword_lists(value, f"{path}.{key}" if path else key) for key, value in data.items()}
+    if isinstance(data, list):
+        clean = []
+        for value in data:
+            if isinstance(value, str):
+                clean.append(value)
+            else:
+                logging.getLogger("newswire.config").warning(
+                    "rules.yaml: в секции %s не строка (%r) — элемент пропущен", path or "?", value
+                )
+        return clean
+    return data
+
+
 def load_rules() -> dict[str, Any]:
     path = CONFIG_DIR / "rules.yaml"
-    return yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    return _clean_keyword_lists(yaml.safe_load(path.read_text(encoding="utf-8")) or {})
 
 
 def load_settings() -> Settings:

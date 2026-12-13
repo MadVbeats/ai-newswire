@@ -11,6 +11,7 @@ CATEGORY_TAGS = {
     "release": "#релизы",
     "research": "#исследования",
     "chips": "#железо",
+    "gadgets": "#гаджеты",
     "security": "#безопасность",
     "business": "#бизнес",
     "dev": "#разработка",

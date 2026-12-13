@@ -20,8 +20,21 @@ gates:
     dev: [typescript, python, rust, go, java, javascript, c++, sql, wasm, react, next.js, node.js,
           npm, pip, ci/cd, devops, sre, рефакторинг, алгоритм, структура данных, vscode, jetbrains,
           github, gitlab, docker, postgres, redis, compiler, runtime, типизация]
-    gadgets: [apple, samsung, nvidia, amd, intel, tsmc, microsoft, google, meta, amazon, openai,
-              anthropic, xai, midjourney, stability, складной, ноутбук, смартфон, робот]
+    # Группа широкая: она только пропускает тему дальше, точность рубрики даёт LLM.
+    # Совпадение подстрочное, поэтому короткие токены (lg, 4k, m5) сюда не берём — шумят.
+    gadgets: [apple, iphone, ipad, macbook, airpods, watch os, samsung, galaxy, z fold, z flip, xiaomi,
+              redmi, poco, oppo, vivo, honor, nothing phone, pixel, sony, playstation, nintendo, xbox,
+              bose, jbl, dyson, philips, asus, rog, lenovo, thinkpad, msi, razer, oneplus, motorola,
+              huawei, mercedes, bmw, tesla, audi, byd, volvo, nio, li auto,
+              смартфон, телефон, трубка, ноутбук, ультрабук, планшет, моноблок, нетбук, монитор,
+              наушник, гарнитур, колонк, акустик, сабвуфер, смарт-часы, часы, браслет, носим, трекер,
+              консол, приставк, телевизор, проектор, очк, шлем, визор, дрон, квадрокоптер, робот,
+              пылесос, роутер, модем, клавиатур, мышь, док-станц, пауэрбанк, электронн, гаджет,
+              электромобил, электрокар, электрокроссовер, гибрид, батаре, аккумулятор, зарядк,
+              беспроводн, складной, раскладной, snapdragon, dimensity, tensor, exynos, mediatek,
+              unisoc, amoled, microled, e-ink, bluetooth 6, wi-fi 7, wi-fi 8, uwb, thunderbolt 5,
+              nvidia, amd, intel, tsmc, microsoft, google, meta, amazon, openai, anthropic, xai,
+              midjourney, stability, apple watch, vision pro, quest 4]
 
 # --- абсолютный отсев: любое совпадение => предмет выбрасывается без LLM ---
 hard_block:
@@ -56,8 +69,13 @@ hard_block:
   - press release
   - партнерский материал
   - на правах рекламы
+  - how to watch
+  - low price
+  - best price
+  - deal of the day
+  - промокод на
 
-# --- нежелательные форматы (обсуждаем, но режем сильнее) ---
+# --- нежелательные форматы: не выбрасываем сразу, но режем приоритет и требуем двух рубрик ---
 soft_block:
   - топ-
   - top 10
@@ -66,11 +84,33 @@ soft_block:
   - подборка
   - round-up
   - roundup
+  - top stories
   - checklist
   - opinion
   - letter to the editor
   - guest post
   - interview with
+  - how to
+  - как поставить
+  - как выбрать
+  - как сделать
+  - как настроить
+  - гид по
+  - guide to
+  - tips
+  - "review:"
+  - review —
+  - a review
+  - reviews
+  - worth it
+  - i tested
+  - i tried
+  - i asked
+  - i gave
+  - i use
+  - my experience
+  - обзор
+  - сравнение
 
 # --- отдельный гейт для arXiv: без этих слов статья не идёт дальше ---
 arxiv:
@@ -85,6 +125,7 @@ categories:
   release: ["релизы продуктов", "#релизы"]
   research: ["исследования", "#исследования"]
   chips: ["чипы и железо", "#железо"]
+  gadgets: ["гаджеты, устройства, транспорт", "#гаджеты"]
   security: ["безопасность", "#безопасность"]
   business: ["бизнес и деньги", "#бизнес"]
   dev: ["разработка", "#разработка"]

@@ -59,14 +59,19 @@ def prefilter(
             dropped["arxiv_gate"] = dropped.get("arxiv_gate", 0) + 1
             continue
         matched, matched_groups = gate_hits(haystack, groups)
+        junk = bool(contains_any(item.title.lower(), soft_block))
         needed = min_hits
-        if contains_any(item.title.lower(), soft_block):
+        if junk:
             needed = max(2, min_hits)
         if matched < needed:
             dropped["off_topic"] = dropped.get("off_topic", 0) + 1
             continue
         item.engagement["groups"] = float(len(matched_groups))
         item.heuristic = heuristic(item, now, len(matched_groups))
+        if junk:
+            # «как посмотреть», «я протестировал», обзоры и подборки: не выбрасываем, но не даём
+            # вытеснять настоящие новости из пачки, которая уходит на скоринг
+            item.heuristic -= float(cfg.get("junk_penalty", 18))
         item.category = pick_category(matched_groups, item)
         kept.append(item)
 
@@ -102,11 +107,34 @@ def heuristic(item: Item, now: float, groups: int) -> float:
     )
 
 
+# Для рубрики список строже, чем для гейта: гейт только пропускает тему, а категория попадает в хэштег.
+GADGET_WORDS = [
+    # русские
+    "смартфон", "телефон", "ноутбук", "ультрабук", "планшет", "моноблок", "нетбук", "наушник",
+    "гарнитур", "колонк", "смарт-часы", "часы", "браслет", "носим", "консол", "приставк", "телевизор",
+    "проектор", "очки", "шлем", "дрон", "квадрокоптер", "пылесос", "роутер", "складной", "раскладной",
+    "электромобил", "электрокар", "аккумулятор", "монитор", "клавиатур", "робот",
+    "электрич", "автомобил", "внедорожник", "кроссовер", "седан", "самокат", "электрофург",
+    # английские — большинство устройство-источников англоязычные
+    "smartphone", "phone", "laptop", "ultrabook", "tablet", "earbud", "earphone", "headphone", "headset",
+    "speaker", "smartwatch", "watch os", "wearable", "console", "playstation", "xbox", "nintendo",
+    "television", "tv ", "projector", "glasses", "goggle", "drone", "vacuum", "router", "keyboard",
+    "e-reader", "power bank", "wireless charging", "foldable", "flip phone",
+    # бренды и линейки устройств
+    "iphone", "ipad", "macbook", "airpods", "apple watch", "vision pro", "galaxy", "pixel",
+    "surface", "kindle", "switch 2", "quest",
+]
+
+
 def pick_category(matched_groups: list[str], item: Item) -> str:
     """Черновая категория до LLM — финальную назначает модель."""
     haystack = item.haystack()
     if contains_any(haystack, ["уязвимост", "breach", "ransomware", "vulnerabilit", "exploit", "утечк"]):
         return "security"
+    if contains_any(item.title.lower(), GADGET_WORDS):
+        # ищем только в заголовке: устройство называется именно там, а случайное «часы» или
+        # «аккумулятор» в аннотации не должно превращать ИИ-статью в пост про гаджеты
+        return "gadgets"
     if contains_any(haystack, ["gpu", "чип", "chip", "процессор", "tsmc", "nvidia", "datacenter"]):
         return "chips"
     if contains_any(haystack, ["funding", "инвестици", "acquisition", "купил", "ipo", "valuation"]):
