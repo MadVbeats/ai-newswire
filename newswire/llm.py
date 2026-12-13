@@ -75,6 +75,9 @@ class Gemini:
         self.timeout = timeout
         self.call_budget = call_budget
         self.requests_used = requests_used
+        # запросы этого процесса: requests_usedseed'ится итоговым счётчиком суток из state,
+        # поэтому прибавлять к state надо дельту, иначе счётчик удваивается каждый запуск.
+        self.run_requests = 0
         self.transport = transport
         self.prompt_tokens = 0
         self.output_tokens = 0
@@ -154,6 +157,7 @@ class Gemini:
                 continue
             if resp.status_code == 200:
                 self.requests_used += 1
+                self.run_requests += 1
                 try:
                     return self._parse(resp.json()), "ok", last_error
                 except LLMError as exc:

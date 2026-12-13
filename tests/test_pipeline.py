@@ -25,15 +25,18 @@ class FakeGemini:
 
     enabled = True
     requests_used = 0
+    run_requests = 0
     prompt_tokens = 0
     output_tokens = 0
 
-    def __init__(self, scores: list[int] | None = None, dups: bool = False) -> None:
+    def __init__(self, scores: list[int] | None = None, dups: bool = False, fail_write: bool = False) -> None:
         self.scores = scores or [92, 70, 55]
         self.dups = dups
+        self.fail_write = fail_write
 
     def json(self, *, system: str, user: str, task: str = "score", **_: Any) -> Any:
         self.requests_used = int(self.requests_used) + 1
+        self.run_requests = int(getattr(self, "run_requests", 0)) + 1
         payload = json.loads(user)
         if task == "score":
             rows = payload["items"]
@@ -54,6 +57,10 @@ class FakeGemini:
             if not self.dups or len(rows) < 2:
                 return {"groups": []}
             return {"groups": [{"keep": rows[0]["i"], "dup": [rows[1]["i"]]}]}
+        if self.fail_write:
+            from newswire.llm import LLMError
+
+            raise LLMError("дневной лимит запросов (400) исчерпан")
         return {
             "title": payload["title"][:60],
             "paragraphs": ["Первый абзац поста.", "Второй абзац поста."],
@@ -232,6 +239,30 @@ def test_llm_usage_counter_accumulates(patched) -> None:
     usage = state.llm_usage
     assert usage["day"]
     assert usage["requests"] >= 1
+
+
+def test_llm_counter_adds_delta_not_seed(patched) -> None:
+    """Клиент стартует с итоговым счётчиком суток — в state должно попадать приращение, а не сумма."""
+    state, now = patched
+    llm = FakeGemini()
+    llm.requests_used = 40
+    llm.run_requests = 3
+    state.data["llm"] = {"day": pipeline.day_key("UTC", now), "requests": 37, "prompt_tokens": 0, "output_tokens": 0}
+    pipeline._sync_llm_usage(state, llm, now)
+    assert state.llm_usage["requests"] == 40
+
+
+def test_queue_item_survives_llm_failure(patched, monkeypatch) -> None:
+    """Если модель недоступна, тема должна остаться в очереди, а не исчезнуть из неё."""
+    state, now = patched
+    monkeypatch.setattr(pipeline, "publish_one", lambda *a, **k: 1)
+    state.data["counters"] = {"day": pipeline.day_key("Europe/Moscow", now), "published_today": 0}
+    report = pipeline.run(
+        state, make_settings(), llm=FakeGemini(fail_write=True), tg=FakeTelegram(), chat_id="@c", now=now
+    )
+    assert report.published == []
+    assert "llm_write" in report.errors
+    assert len(state.queue) == report.queued
 
 
 def test_no_llm_keeps_queue_and_skips_publish(patched) -> None:

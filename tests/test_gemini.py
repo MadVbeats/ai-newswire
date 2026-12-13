@@ -176,6 +176,14 @@ def test_call_budget_stops_the_chain(monkeypatch):
     assert calls == []
 
 
+def test_run_requests_counts_only_this_process():
+    """requests_used.seed'ется счётчиком суток, поэтому дельта процесса считается отдельно."""
+    client, _ = make([body('{"items": []}')], requests_used=40)
+    client.json(system="s", user="u", task="score")
+    assert client.requests_used == 41
+    assert client.run_requests == 1
+
+
 def test_missing_key_disables_client():
     client = Gemini("")
     assert client.enabled is False

@@ -268,6 +268,7 @@ def _drain_queue(
             log.info("тема пропущена: %s — %s", item.title[:80], refusal)
             if refusal.startswith("llm:"):
                 report.errors["llm_write"] = refusal
+                queue.insert(0, item)  # тема живая, модели нет: вернуть в начало очереди, а не потерять
                 break
             continue
         report.drafts.append(post.text)
@@ -327,7 +328,7 @@ def _sync_llm_usage(state: State, llm: Gemini | None, now: float) -> None:
     if usage.get("day") != day:
         state.data["llm"] = {"day": day, "requests": 0, "prompt_tokens": 0, "output_tokens": 0}
         usage = state.llm_usage
-    usage["requests"] = int(usage.get("requests", 0)) + llm.requests_used
+    usage["requests"] = int(usage.get("requests", 0)) + llm.run_requests
     usage["prompt_tokens"] = int(usage.get("prompt_tokens", 0)) + llm.prompt_tokens
     usage["output_tokens"] = int(usage.get("output_tokens", 0)) + llm.output_tokens
 
