@@ -184,6 +184,15 @@ def test_run_requests_counts_only_this_process():
     assert client.run_requests == 1
 
 
+def test_write_task_gets_its_own_budget():
+    """Скоринг падает быстро, запись поста ждёт дольше: таких запросов один за цикл."""
+    client, calls = make([body('{"items": []}')], call_budget=0, write_call_budget=300)
+    with pytest.raises(LLMError, match="бюджет времени 0 с"):
+        client.json(system="s", user="u", task="score")
+    assert client.json(system="s", user="u", task="write") == {"items": []}
+    assert len(calls) == 1
+
+
 def test_missing_key_disables_client():
     client = Gemini("")
     assert client.enabled is False

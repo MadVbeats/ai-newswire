@@ -65,6 +65,7 @@ def _gemini(settings: Any, state: State) -> Gemini:
         daily_cap=int(llm_cfg.get("daily_request_cap", 400)),
         retries=int(llm_cfg.get("retries", 3)),
         call_budget=float(llm_cfg.get("call_budget", 150)),
+        write_call_budget=float(llm_cfg.get("write_call_budget", 300)),
         backoff=list(llm_cfg.get("retry_backoff", [10, 30, 90])),
         requests_used=int(usage.get("requests", 0)) if usage.get("day") == day_key("UTC") else 0,
     )

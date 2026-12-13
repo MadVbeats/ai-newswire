@@ -61,6 +61,7 @@ class Gemini:
         backoff: tuple[int, ...] | list[int] = (10, 30, 90),
         timeout: float = 90.0,
         call_budget: float = 150.0,
+        write_call_budget: float = 300.0,
         requests_used: int = 0,
         transport: httpx.BaseTransport | None = None,
     ) -> None:
@@ -74,6 +75,7 @@ class Gemini:
         self.backoff = list(backoff) or [10]
         self.timeout = timeout
         self.call_budget = call_budget
+        self.write_call_budget = write_call_budget or call_budget
         self.requests_used = requests_used
         # запросы этого процесса: requests_usedseed'ится итоговым счётчиком суток из state,
         # поэтому прибавлять к state надо дельту, иначе счётчик удваивается каждый запуск.
@@ -107,10 +109,11 @@ class Gemini:
             raise LLMPoolExhausted(f"дневной лимит запросов ({self.daily_cap}) исчерпан")
         last_error = "неизвестная ошибка"
         kind = "score" if task in ("score", "dedup") else "write"
-        deadline = time.monotonic() + self.call_budget
+        budget = self.write_call_budget if kind == "write" else self.call_budget
+        deadline = time.monotonic() + budget
         for model in self._candidates(kind):
             if time.monotonic() >= deadline:
-                last_error = f"бюджет времени {self.call_budget:.0f} с исчерпан"
+                last_error = f"бюджет времени {budget:.0f} с исчерпан"
                 break
             result, action, last_error = self._try_model(
                 model, kind, system, user, temperature, max_output_tokens, last_error, deadline
