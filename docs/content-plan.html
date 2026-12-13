@@ -1,0 +1,160 @@
+<style>
+:root { color-scheme: dark; --bg:#0f1116; --card:#171b24; --line:#252b39; --fg:#e9edf5; --mut:#8b97b3; --acc:#6ea8ff; --warn:#ffb454; }
+* { box-sizing: border-box; }
+body { margin:0; padding:32px 20px; background:var(--bg); color:var(--fg); font:15px/1.65 -apple-system,"Segoe UI",Roboto,sans-serif; }
+.wrap { max-width:1080px; margin:0 auto; }
+h1 { font-size:26px; margin:0 0 6px; letter-spacing:-.01em; }
+h2 { font-size:17px; margin:38px 0 14px; padding-bottom:8px; border-bottom:1px solid var(--line); color:#c9d6ef; }
+.sub { color:var(--mut); margin:0 0 24px; font-size:14px; }
+.grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:12px; margin:18px 0 6px; }
+.card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px 16px; }
+.card span { display:block; font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--mut); margin-bottom:6px; }
+.card b { font-size:22px; font-weight:600; }
+.card p { margin:6px 0 0; font-size:13px; color:var(--mut); }
+table { width:100%; border-collapse:collapse; font-size:14px; background:var(--card); border:1px solid var(--line); border-radius:14px; overflow:hidden; }
+th,td { text-align:left; padding:10px 12px; border-bottom:1px solid var(--line); vertical-align:top; }
+th { background:#1b2130; color:#b9c7e4; font-weight:600; font-size:12px; text-transform:uppercase; letter-spacing:.05em; }
+tr:last-child td { border-bottom:0; }
+td.time { white-space:nowrap; color:var(--acc); font-variant-numeric:tabular-nums; font-weight:600; }
+.tag { display:inline-block; padding:1px 8px; border-radius:999px; background:#20293c; color:#a8c1ea; font-size:12px; white-space:nowrap; }
+.note { background:#1b1a12; border:1px solid #3b3418; border-radius:14px; padding:14px 18px; margin:14px 0; }
+.note h3 { margin:0 0 8px; font-size:14px; color:var(--warn); }
+.note ul { margin:0; padding-left:20px; }
+.note li { margin:4px 0; }
+code { background:#1b2130; padding:1px 6px; border-radius:6px; font:13px/1.5 ui-monospace,"Cascadia Mono",Consolas,monospace; }
+pre { background:#12161f; border:1px solid var(--line); border-radius:12px; padding:14px 16px; overflow-x:auto; font:13px/1.55 ui-monospace,"Cascadia Mono",Consolas,monospace; }
+.scroll { overflow-x:auto; }
+.ok { color:#7fd6a4; } .bad { color:#ff8f8f; } .mid { color:var(--warn); }
+footer { margin-top:36px; padding-top:16px; border-top:1px solid var(--line); color:var(--mut); font-size:13px; }
+</style>
+
+<div class="wrap">
+<h1>Контент-план · «Нейронный помощник»</h1>
+<p class="sub">@neuronal_helper · собрано 13.12.2026 по фактическому состоянию пайплайна: настройки в
+<code>config/</code>, очередь из <code>state/state.json</code> (19 тем), 3 опубликованных поста.</p>
+
+<div class="grid">
+  <div class="card"><span>Тем в очереди</span><b>19</b><p>6 из них — #модели, 4 — #безопасность</p></div>
+  <div class="card"><span>Опубликовано</span><b>3</b><p>22:22 Astra · 02:41 HashiCorp · 11:35 Anthropic</p></div>
+  <div class="card"><span>Постов в сутки</span><b>6</b><p>шаг 90 мин, окно 08:30–23:30 МСК</p></div>
+  <div class="card"><span>Постов с обложкой</span><b>2/3</b><p>фото из источника, генерация в резерве</p></div>
+</div>
+
+<h2>1. Сетка дня</h2>
+<p>При шаге в 90 минут все шесть постов уходят до ~16:00, а вечерний пик чтения (18:00–22:00) остаётся
+пустым. Предлагаемая сетка — шесть слотов вместо четырёх дневных.</p>
+<div class="scroll">
+<table>
+<thead><tr><th>Время МСК</th><th>Что</th><th>Механика</th><th>Статус</th></tr></thead>
+<tbody>
+<tr><td class="time">08:45</td><td>Утренний дайджест за ночь</td><td><code>newswire digest</code></td><td class="mid">код есть, задача не поставлена</td></tr>
+<tr><td class="time">10:30</td><td>Новость №1 — самое важное</td><td>автоцикл</td><td class="ok">работает</td></tr>
+<tr><td class="time">12:30</td><td>Новость №2</td><td>автоцикл</td><td class="ok">работает</td></tr>
+<tr><td class="time">15:00</td><td>Новость №3 + рубрика дня</td><td>автоцикл</td><td class="ok">работает</td></tr>
+<tr><td class="time">18:00</td><td>Новость №4</td><td>автоцикл</td><td class="ok">работает</td></tr>
+<tr><td class="time">20:30</td><td>Новость №5 — вечерний пик</td><td>автоцикл</td><td class="ok">работает</td></tr>
+<tr><td class="time">22:30</td><td>Новость №6 — лёгкая тема</td><td>автоцикл</td><td class="ok">работает</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>2. Рубрики и доли недели</h2>
+<div class="scroll">
+<table>
+<thead><tr><th>Рубрика</th><th>Хэштег</th><th>Доля</th><th>Источники</th></tr></thead>
+<tbody>
+<tr><td>Модели и исследования ИИ</td><td><span class="tag">#модели</span> <span class="tag">#исследования</span></td><td>35%</td><td>OpenAI, Google AI, DeepMind, HF Daily Papers, arXiv, The Decoder</td></tr>
+<tr><td>Релизы продуктов</td><td><span class="tag">#релизы</span></td><td>20%</td><td>TechCrunch, The Verge, Ars Technica, блоги вендоров</td></tr>
+<tr><td>Железо и облака</td><td><span class="tag">#железо</span></td><td>12%</td><td>NVIDIA, EE Times, Phoronix, 3DNews, Computerra</td></tr>
+<tr><td>Безопасность</td><td><span class="tag">#безопасность</span></td><td>12%</td><td>BleepingComputer, Dark Reading, Habr</td></tr>
+<tr><td>Бизнес и деньги</td><td><span class="tag">#бизнес</span></td><td>10%</td><td>TechCrunch, VC.ru, сделки и раунды</td></tr>
+<tr><td>Разработка и инструменты</td><td><span class="tag">#разработка</span> <span class="tag">#инструменты</span></td><td>8%</td><td>InfoQ, GitHub Blog/Trending, Lobsters, Simon Willison</td></tr>
+<tr><td>Регуляторика и этика</td><td><span class="tag">#право</span></td><td>3%</td><td>The Verge, MIT Tech Review</td></tr>
+</tbody>
+</table>
+</div>
+<p style="color:var(--mut);font-size:14px">Правило разнообразия: не больше двух постов одной рубрики в день. Сейчас оно нигде не задано.</p>
+
+<h2>3. Что не так с текущей очередью</h2>
+<div class="note">
+<h3>Найдено в реальных данных — 19 тем</h3>
+<ul>
+<li><b>4 из 5 «модельных» тем — один и тот же Qwen4-35B-A3B</b> в разных квантах: <code>-GGUF</code>,
+<code>-GSQ-RCO-GGUF</code>, <code>-Uncensored-GGUF</code>. Читатель увидит одну новость четыре раза,
+а заголовок «Модель Qwen4-35B-A3B-GGUF» не содержит содержания.</li>
+<li><b>Карточки Hugging Face тянутся наравне с новостями</b> (вес 0.85) и занимают 5 мест из 19.</li>
+<li><b>Нет вечернего дайджеста:</b> команда <code>digest</code> реализована, но локально запланирован только
+цикл постов — задача на дайджест не поставлена.</li>
+<li><b>Ноль ручных вставок:</b> полностью автоматическая лента монотонна — одна структура, одна длина.</li>
+</ul>
+</div>
+
+<h2>4. План на 13–20 декабря</h2>
+<div class="scroll">
+<table>
+<thead><tr><th>Дата</th><th>Утро</th><th>Основные посты (тема · балл · рубрика)</th><th>Ручная часть</th></tr></thead>
+<tbody>
+<tr><td><b>вс 13.12</b></td><td>—</td><td>15:00 OpenAI vs поставщики данных · 78 · #бизнес<br>17:00 утечка EVE Online · 78 · #безопасность<br>19:30 Хуанг и Конгресс · 78 · #право<br>21:30 Qwen4-35B · 75 · #модели</td><td>решить, пропускать ли GGUF-клоны</td></tr>
+<tr><td><b>пн 14.12</b></td><td>дайджест</td><td>гипотеза Римана · 78 · #исследования<br>криптографы против лабораторий · 75 · #безопасность<br>OpenFace · 75 · #разработка</td><td>—</td></tr>
+<tr><td><b>вт 15.12</b></td><td>дайджест</td><td>дефицит памяти и ИИ-агенты · 72 · #железо<br>3D-САПР-ядро на Rust · 72 · #разработка<br>PostHog о взломе · 70 · #безопасность</td><td>—</td></tr>
+<tr><td><b>ср 16.12</b></td><td>дайджест</td><td>2-3 темы дня по баллам</td><td><b>лонгрид недели</b> (20 минут)</td></tr>
+<tr><td><b>чт 17.12</b></td><td>дайджест</td><td>новости дня; playbook Британии · 72 · #право</td><td>—</td></tr>
+<tr><td><b>пт 18.12</b></td><td>дайджест</td><td>новости дня</td><td><b>«модели недели»</b> — 5 карточек HF/GitHub одним постом</td></tr>
+<tr><td><b>сб 19.12</b></td><td>дайджест</td><td>лёгкие темы: инструменты, репозитории</td><td>опрос (нужен <code>sendPoll</code>)</td></tr>
+<tr><td><b>вс 20.12</b></td><td>дайджест</td><td>—</td><td><b>итоги недели</b>: <code>digest --hours 168</code></td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>5. Форматы</h2>
+<div class="scroll">
+<table>
+<thead><tr><th>Формат</th><th>Частота</th><th>Кто</th><th>Статус</th></tr></thead>
+<tbody>
+<tr><td>Одиночная новость с обложкой</td><td>5-6 в день</td><td>автоматика</td><td class="ok">работает</td></tr>
+<tr><td>Утренний дайджест суток</td><td>ежедневно 08:45</td><td>автоматика</td><td class="mid">нужна задача</td></tr>
+<tr><td>«Модели недели» (HF + GitHub)</td><td>пятница</td><td>автоматика + правка</td><td class="mid">нужен фильтр</td></tr>
+<tr><td>Разбор «почему это важно»</td><td>среда</td><td>человек, черновик от Gemini</td><td class="bad">не настроено</td></tr>
+<tr><td>Опрос</td><td>раз в 2 недели</td><td>человек</td><td class="bad">sendPoll не реализован</td></tr>
+<tr><td>Итоги недели</td><td>воскресенье</td><td>автоматика</td><td class="mid">через <code>--hours 168</code></td></tr>
+<tr><td>Ручной пост на большую новость</td><td>по ситуации</td><td><code>newswire publish --uid</code></td><td class="ok">работает</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>6. Правки конфига, чтобы план исполнялся сам</h2>
+<pre>
+<span style="color:#7f8aa3"># config/settings.yaml</span>
+publishing:
+  windows: ["08:30-23:00"]
+  daily_max: 6
+  min_gap_minutes: 105        <span style="color:#7f8aa3"># вместо 90: посты доживают до вечернего пика</span>
+pipeline:
+  publish_score_min: 68       <span style="color:#7f8aa3"># вместо 62: меньше слабых тем</span>
+
+<span style="color:#7f8aa3"># config/sources.yaml</span>
+huggingface:
+  models: { ..., weight: 0.6 }   <span style="color:#7f8aa3"># карточки моделей не тянутся с новостями</span>
+
+<span style="color:#7f8aa3"># config/rules.yaml</span>
+hard_block:
+  - gguf
+  - uncensored
+  - gsq
+</pre>
+<p>Плюс задача планировщика на утренний дайджест (08:45) — по образцу <code>tools\install_tasks.ps1</code>.</p>
+
+<h2>7. Метрики и ритм правок</h2>
+<div class="grid">
+  <div class="card"><span>Раз в неделю</span><b>доля с медиа</b><p>сейчас 2 из 3 постов</p></div>
+  <div class="card"><span>Раз в неделю</span><b>средний балл</b><p>опубликованных тем</p></div>
+  <div class="card"><span>Раз в неделю</span><b>снято повторов</b><p>работа дедупликации</p></div>
+  <div class="card"><span>Контроль</span><b>расход Gemini</b><p>запросов в сутки, лимит 400</p></div>
+</div>
+<p style="font-size:14px">Красные флаги: день без постов; три поста одной рубрики подряд; обложка не по теме.
+Правки — только в <code>prompts/*.md</code> и порогах, затем <code>newswire run --dry-run --preview</code>
+и чтение 3-4 черновиков перед боем.</p>
+
+<footer>Файл плана: <code>E:\projects\ai-newswire\docs\content-plan.md</code> · пайплайн:
+<code>E:\projects\ai-newswire</code> · статус канала: 3 поста, очередь 19 тем, цикл каждые 30 минут по планировщику Windows.</footer>
+</div>
