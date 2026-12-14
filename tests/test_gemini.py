@@ -193,6 +193,32 @@ def test_write_task_gets_its_own_budget():
     assert len(calls) == 1
 
 
+def test_quota_exhausted_switches_model_without_sleeping(monkeypatch):
+    """Суточная квота бесплатного тарифа не лечится паузой — уходим на следующую модель сразу."""
+    slept: list[float] = []
+    monkeypatch.setattr("newswire.llm.time.sleep", lambda value: slept.append(value))
+    quota = {"error": {"message": "You exceeded your current quota, please check your plan and billing details."}}
+    client, calls = make(
+        [quota, body('{"title": "x"}')],
+        statuses=[429, 200],
+        fallbacks={"write": ["gemini-backup"]},
+    )
+    assert client.json(system="s", user="u", task="write") == {"title": "x"}
+    assert len(calls) == 2
+    assert slept == []
+
+
+def test_rate_limit_still_retries_same_model(monkeypatch):
+    slept: list[float] = []
+    monkeypatch.setattr("newswire.llm.time.sleep", lambda value: slept.append(value))
+    client, calls = make(
+        [{"error": {"message": "Resource exhausted, please retry"}}, body('{"items": []}')],
+        statuses=[429, 200],
+    )
+    assert client.json(system="s", user="u", task="score") == {"items": []}
+    assert len(calls) == 2 and slept
+
+
 def test_missing_key_disables_client():
     client = Gemini("")
     assert client.enabled is False

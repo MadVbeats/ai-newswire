@@ -169,6 +169,10 @@ class Gemini:
                     return None, "next", str(exc)
             if resp.status_code == 404:
                 return None, "next", self._detail(resp) or f"модель {model} недоступна"
+            if resp.status_code == 429 and self._quota_exhausted(resp):
+                # «exceeded your current quota / check your plan» — суточный лимит модели на
+                # бесплатном тарифе. Пауза тут не помогает: уходим на следующую модель сразу.
+                return None, "next", self._detail(resp) or "квота модели исчерпана"
             if resp.status_code == 400 and thinking:
                 # часть моделей (например lite) не принимает thinkingBudget — повторяем без него
                 log.info("Gemini %s: thinkingConfig отклонён, пробую без него", model)
@@ -198,6 +202,12 @@ class Gemini:
             return str((resp.json().get("error") or {}).get("message", ""))[:200]
         except ValueError:
             return resp.text[:200]
+
+    @classmethod
+    def _quota_exhausted(cls, resp: httpx.Response) -> bool:
+        """Отличаем суточную квоту бесплатного тарифа от короткого rate limit."""
+        text = cls._detail(resp).lower()
+        return "exceeded your current quota" in text or "check your plan and billing" in text
 
     def _sleep(self, attempt: int, resp: httpx.Response | None, cap: float = 120.0) -> None:
         delay = float(self.backoff[min(attempt, len(self.backoff) - 1)])

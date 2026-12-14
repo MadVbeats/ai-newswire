@@ -84,6 +84,15 @@ fallback:
   publish_without_llm: false       # при недоступном Gemini ничего не публикуем, ждём следующий запуск
   alert_after_hours: 12            # если N часов нет ни одного поста — алерт админу
 
+interactive:
+  as_quiz: true                    # false = обычный опрос вместо квиза с правильным ответом
+  poll_days: 2                     # сколько дней открыт обычный опрос
+  temperature: 0.6
+  show_checked_date: true          # сноска «проверено ДАТА» в мастер-классе
+  referral_enabled: false          # партнёрские ссылки из tools.yaml. При 4 подписчиках дохода нет,
+                                   # а канал с первых постов получает репутацию продающего
+  pricing_timeout: 25              # секунд на загрузку страницы тарифов
+
 digest:
   enabled: true
   title: "Дайджест суток"

@@ -1,0 +1,133 @@
+<style>
+:root{color-scheme:dark;--bg:#0e1015;--card:#161a23;--line:#262d3d;--fg:#e9edf5;--mut:#8b97b3;--acc:#6ea8ff;--ok:#7fd6a4;--warn:#ffb454;--tg:#2ea6ff}
+*{box-sizing:border-box}
+body{margin:0;padding:30px 18px;background:var(--bg);color:var(--fg);font:15px/1.6,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:1120px;margin:0 auto}
+h1{font-size:24px;margin:0 0 6px}
+.sub{color:var(--mut);font-size:14px;margin:0 0 22px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:20px;align-items:start}
+.col h2{font-size:15px;margin:0 0 4px;color:#c9d6ef}
+.col .meta{font-size:12.5px;color:var(--mut);margin:0 0 12px;min-height:34px}
+.tg{background:#11151d;border:1px solid var(--line);border-radius:16px;padding:14px 16px;box-shadow:0 6px 24px rgba(0,0,0,.35)}
+.chan{display:flex;align-items:center;gap:9px;margin-bottom:10px}
+.av{width:34px;height:34px;border-radius:50%;background:linear-gradient(135deg,#3d7bff,#7fd6a4);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;color:#0b0e13}
+.chan b{font-size:13.5px}
+.chan span{display:block;font-size:11.5px;color:var(--mut)}
+.post{font-size:14.2px}
+.post b.t{font-size:15.5px;display:block;margin-bottom:8px}
+.post p{margin:0 0 9px}
+ol,ul{margin:0 0 10px;padding-left:20px}
+li{margin:4px 0}
+.link{color:var(--tg);word-break:break-word}
+.tag{display:inline-block;font-size:11.5px;color:#a8c1ea;background:#1d2434;border-radius:999px;padding:1px 8px;margin:2px 4px 0 0}
+.disc{font-size:12px;color:#ffd28a;background:#241f12;border-left:2px solid var(--warn);padding:6px 10px;border-radius:6px;margin:10px 0}
+.foot{display:flex;justify-content:space-between;color:var(--mut);font-size:11.5px;margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
+.poll{border:1px solid #2b3550}
+.opt{display:flex;align-items:center;gap:10px;padding:9px 12px;border:1px solid var(--line);border-radius:12px;margin-bottom:7px;font-size:13.8px;background:#151a24}
+.opt i{width:18px;height:18px;border:1.5px solid #465370;border-radius:50%;flex:none}
+.opt.right{border-color:#2f6b4a;background:#132019}
+.opt.right i{border-color:var(--ok);background:var(--ok)}
+.pbar{height:5px;border-radius:3px;background:#243049;margin-top:6px}
+.pbar span{display:block;height:5px;border-radius:3px;background:var(--tg)}
+.exp{font-size:12.5px;color:var(--ok);margin-top:8px}
+h3.sec{font-size:14px;margin:26px 0 10px;color:#c9d6ef}
+table{width:100%;border-collapse:collapse;font-size:13.6px;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-top:10px}
+th,td{padding:9px 12px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{background:#1b2130;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:#b9c7e4}
+tr:last-child td{border-bottom:0}
+code{background:#1b2130;padding:1px 6px;border-radius:6px;font:12.5px ui-monospace,Consolas,monospace}
+.warn{color:var(--warn)}
+.ok{color:var(--ok)}
+</style>
+
+<div class="wrap">
+<h1>Интерактив и мастер-классы: три формата для @neuronal_helper</h1>
+<p class="sub">Макеты ниже — как они будут выглядеть в ленте. Слева направо: обучающий пост, опрос-квиз, пост с партнёрской ссылкой.
+Под каждым — что автоматизируется и чем рискует канал.</p>
+
+<div class="grid">
+
+  <div class="col">
+    <h2>A · Мастер-класс</h2>
+    <p class="meta">Автоматизируется на ~80%: каталог сервисов + черновик от Gemini, финает человек. Риска нет — это польза.</p>
+    <div class="tg">
+      <div class="chan"><div class="av">НП</div><div><b>Нейронный помощник</b><span>сейчас</span></div></div>
+      <div class="post">
+        <b class="t">🧪 Озвучить ролик голосом, которого не существует — 6 минут, бесплатно</b>
+        <p>Берём ElevenLabs: на бесплатном тарифе ~10 минут генерации в месяц, этого хватает на 3-4 коротких ролика.</p>
+        <ol>
+          <li>Регистрация по почте, тариф Free — карта не нужна.</li>
+          <li>Text to Speech → выбрать голос → вставить текст, скорость 1.0.</li>
+          <li>Скачать MP3, наложить в CapCut на видеоряд.</li>
+        </ol>
+        <p>Что получается: голос для монтажа без диктора и без оплаты. Для студии — тестовая озвучка коммерции до съёмки.</p>
+        <span class="tag">#мастеркласс</span><span class="tag">#инструменты</span><span class="tag">#голос</span>
+        <div class="foot"><span>Лимит тарифа проверен 14.12.2026</span><span>✉️ · 4</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col">
+    <h2>B · Опрос-квиз</h2>
+    <p class="meta">Штатный Bot API (<code>sendPoll</code>, тип quiz) — полный автомат. Риск: вопросы должны быть с проверяемым ответом.</p>
+    <div class="tg">
+      <div class="chan"><div class="av">НП</div><div><b>Нейронный помощник</b><span>сейчас</span></div></div>
+      <div class="post">
+        <b class="t">Квиз: какая модель дороже всех обходится за один запрос?</b>
+        <div class="opt right"><i></i><div>GPT-6.3 Astra<div class="pbar"><span style="width:52%"></span></div></div></div>
+        <div class="opt"><i></i><div>Claude Fable 5.2<div class="pbar"><span style="width:27%"></span></div></div></div>
+        <div class="opt"><i></i><div>Gemini 4 Neon<div class="pbar"><span style="width:21%"></span></div></div></div>
+        <p class="exp">✅ Верно: Astra — по данным OpenAI, стоимость задачи в десять раз ниже Fable, но за счёт длинного контекста на запрос выходит дороже.</p>
+        <p style="font-size:12.5px;color:var(--mut)">Опрос анонимный, один вариант ответа, результат виден после голоса.</p>
+        <div class="foot"><span>3 варианта · 24 часа</span><span>👍 · 4</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col">
+    <h2>C · Партнёрская ссылка</h2>
+    <p class="meta">Технически — поле <code>ref</code> в каталоге. Основной риск не технический: репутация + маркировка рекламы.</p>
+    <div class="tg">
+      <div class="chan"><div class="av">НП</div><div><b>Нейронный помощник</b><span>сейчас</span></div></div>
+      <div class="post">
+        <b class="t">🔧 Сервис недели: генерация видео с 90 бесплатными кредитамы</b>
+        <p>Kling даёт 66 кредитов в день при входе — хватает на ~8 коротких клипов, водяной знак остаётся.</p>
+        <p>Берём → регистрируемся → Text to Video → 5 секунд, 1080p. Вот что вышло с первого раза.</p>
+        <div class="disc">Реклама. 18+. Партнёрская ссылка: переход и регистрация дают каналу комиссию. erir-токен: XXXX</div>
+        <span class="tag">#сервиснедели</span><span class="tag">#видео</span>
+        <div class="foot"><span>кредиты проверены 14.12.2026</span><span>✉️ · 4</span></div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<h3 class="sec">Что я советую брать, а что отложить</h3>
+<table>
+<thead><tr><th>Формат</th><th>Когда</th><th>Что делаю я</th><th>Вердикт</th></tr></thead>
+<tbody>
+<tr>
+  <td><b>Опросы и квизы</b></td><td>2 раза в неделю</td>
+  <td>Метод <code>sendPoll</code> в Bot API, команда <code>newswire poll</code>, генерация вопроса из горячей темы, слот в сетке</td>
+  <td class="ok">Брать сразу. Это единственный формат, который Telegram сам продвигает через реакции и вовлечение, и он полностью автоматизируется</td>
+</tr>
+<tr>
+  <td><b>Мастер-классы</b></td><td>1 раз в неделю, вторник 18:00</td>
+  <td>Каталог <code>config/tools.yaml</code> (сервис, что умеет, реальный бесплатный лимит, дата проверки), команда <code>newswire tutorial</code>, промпт-рубрика</td>
+  <td class="ok">Брать. Требует ручной финальной вычитки: бесплатные лимиты меняются, и соврать про них хуже, чем не выложить пост</td>
+</tr>
+<tr>
+  <td><b>Реферальные ссылки</b></td><td>не раньше 1000+ подписчиков</td>
+  <td>Поле <code>ref</code> в каталоге + строка-дисклеймер, отдельный слот, не в новостном потоке</td>
+  <td class="warn">Отложить. При 4 подписчиках доход — ноль, а канал с первых постов получит репутацию продающего. Плюс в РФ партнёрская ссылка = реклама: при 10 000+ подписчиков нужна регистрация канала в РКН и маркировка через оркестр (токен + слово «Реклама»), иначе штраф</td>
+</tr>
+<tr>
+  <td><b>Накопительный навигатор</b></td><td>после 10 мастер-классов</td>
+  <td>Страница-каталог на твоём домене: сервис, лимит, задача, ссылка — туда же рефералки, когда придёт время</td>
+  <td class="ok">Хорошая идея: ты студию делаешь, страница конвертит лучше поста в ленте, и живёт дольше одного дня</td>
+</tr>
+</tbody>
+</table>
+
+<p class="sub" style="margin-top:18px">По-честному про рефералки: они работают на «тёплом» трафике, когда читатель уже знает, что канал приносит пользу. Вшить их сейчас — значит продать четыре подписчика ради нуля рублей. Правильный порядок: опросы и мастер-классы растят вовлечение → навигатор на домене собирает переходы → реферальные ссылки появляются, когда есть что продавать, и только с дисклеймером.</p>
+</div>

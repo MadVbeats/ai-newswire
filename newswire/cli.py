@@ -306,6 +306,113 @@ def _sync(state: State, llm: Gemini) -> None:
     state.save()
 
 
+def cmd_tools(args: argparse.Namespace) -> int:
+    """Каталог сервисов для мастер-классов и проверка условий бесплатного тарифа."""
+    from .interactive import find_tool, load_tools, pricing_facts
+
+    settings = load_settings()
+    cfg = settings.section("interactive")
+    tools = load_tools()
+    if not args.tool:
+        print(f"сервисов в каталоге: {len(tools)}")
+        for tool in tools:
+            print(f"  {tool['id']:14} {str(tool.get('level','')):11} {str(tool.get('task',''))[:64]}")
+        return 0
+    tool = find_tool(args.tool)
+    if tool is None:
+        print(f"нет сервиса {args.tool} (newswire tools)")
+        return 1
+    state = _state(settings)
+    limits = pricing_facts(tool, _gemini(settings, state), cfg)
+    print(f"{tool['name']}: {'прочитано со страницы тарифов' if limits else 'ЛИМИТ НЕ ПОЛУЧЕН'}")
+    print(f"  {limits or tool.get('url')}")
+    _sync(state, _gemini(settings, state))
+    return 0 if limits else 1
+
+
+def cmd_poll(args: argparse.Namespace) -> int:
+    """Квиз по теме или сервису из каталога."""
+    from .interactive import find_tool, make_poll
+
+    settings = load_settings()
+    cfg = settings.section("interactive")
+    state = _state(settings)
+    llm = _gemini(settings, state)
+    tool = find_tool(args.tool) if args.tool else None
+    if args.tool and tool is None:
+        print(f"нет сервиса {args.tool} (newswire tools)")
+        return 1
+    topic = args.topic
+    if not topic and not tool:
+        queue = state.queue
+        if not queue:
+            print("нужна --topic или --tool, либо сначала наполни очередь (newswire run)")
+            return 1
+        topic = queue[0].title
+        print(f"тема взята из очереди: {topic[:80]}")
+    payload, refusal = make_poll(llm, cfg, topic=topic, tool=tool)
+    if not payload:
+        print(f"квиз не собран: {refusal}")
+        return 1
+    print(f"вопрос: {payload['question']}")
+    for index, option in enumerate(payload["options"]):
+        print(f"   {index}) {option}")
+    print(f"режим: {'квиз' if payload['quiz'] else 'опрос'} | пояснение: {payload['explanation'][:120]}")
+    if args.dry_run:
+        _sync(state, llm)
+        return 0
+    tg = _tg(settings)
+    if tg is None or not settings.chat_id:
+        print("нет BOT_TOKEN/CHAT_ID")
+        return 1
+    message_id = tg.send_poll(
+        settings.chat_id,
+        payload["question"],
+        payload["options"],
+        correct_option_id=payload.get("correct"),
+        explanation=payload["explanation"],
+        quiz=payload["quiz"],
+        duration_days=int(cfg.get("poll_days", 2)),
+    )
+    print(f"опубликовано: message_id={message_id}")
+    _sync(state, llm)
+    return 0
+
+
+def cmd_tutorial(args: argparse.Namespace) -> int:
+    """Мастер-класс по сервису из каталога: лимиты берутся со страницы тарифов, не из памяти модели."""
+    from .interactive import find_tool, make_tutorial, pricing_facts
+
+    settings = load_settings()
+    cfg = settings.section("interactive")
+    tool = find_tool(args.tool)
+    if tool is None:
+        print(f"нет сервиса {args.tool} (newswire tools)")
+        return 1
+    state = _state(settings)
+    llm = _gemini(settings, state)
+    limits = pricing_facts(tool, llm, cfg)
+    if not limits and not args.force_limits:
+        print("условия бесплатного тарифа не прочитаны — пост не публикуем (см. newswire tools --tool ...)")
+        return 1
+    text, refusal = make_tutorial(llm, tool, cfg, limits=limits)
+    if not text:
+        print(f"мастер-класс не собран: {refusal}")
+        return 1
+    print(text)
+    if args.dry_run:
+        _sync(state, llm)
+        return 0
+    tg = _tg(settings)
+    if tg is None or not settings.chat_id:
+        print("нет BOT_TOKEN/CHAT_ID")
+        return 1
+    message_id = tg.send(settings.chat_id, text, preview=True)
+    print(f"опубликовано: message_id={message_id}")
+    _sync(state, llm)
+    return 0
+
+
 def cmd_status(args: argparse.Namespace) -> int:
     settings = load_settings()
     state = _state(settings)
@@ -359,6 +466,24 @@ def build_parser() -> argparse.ArgumentParser:
     p_digest.add_argument("--hours", type=float, default=24)
     p_digest.add_argument("--dry-run", action="store_true")
     p_digest.set_defaults(func=cmd_digest)
+
+    p_tools = sub.add_parser("tools", help="каталог сервисов для мастер-классов")
+    p_tools.add_argument("--tool", default="", help="id сервиса — проверить его бесплатный лимит")
+    p_tools.set_defaults(func=cmd_tools)
+
+    p_poll = sub.add_parser("poll", help="опрос или квиз в канал")
+    p_poll.add_argument("--topic", default="", help="тема вопроса (по умолчанию — верх очереди)")
+    p_poll.add_argument("--tool", default="", help="id сервиса из каталога")
+    p_poll.add_argument("--dry-run", action="store_true", help="не публиковать")
+    p_poll.set_defaults(func=cmd_poll)
+
+    p_tutorial = sub.add_parser("tutorial", help="мастер-класс по сервису из каталога")
+    p_tutorial.add_argument("--tool", required=True, help="id сервиса (newswire tools)")
+    p_tutorial.add_argument("--dry-run", action="store_true", help="не публиковать")
+    p_tutorial.add_argument(
+        "--force-limits", action="store_true", help="писать и без прочитанной страницы тарифов (осторожно)"
+    )
+    p_tutorial.set_defaults(func=cmd_tutorial)
 
     p_status = sub.add_parser("status", help="состояние и статистика")
     p_status.add_argument("-v", "--verbose", action="store_true")

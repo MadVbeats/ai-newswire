@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import logging
 import time
 from pathlib import Path
@@ -100,6 +101,35 @@ class Telegram:
                 except TelegramError as exc:
                     log.warning("%s не удался (%s), шлю текстом", method, exc)
         result = self.call("sendMessage", {**common, "text": text[:MAX_MESSAGE_LEN]})
+        return int(result.get("message_id") or 0)
+
+    def send_poll(
+        self,
+        chat_id: str,
+        question: str,
+        options: list[str],
+        *,
+        correct_option_id: int | None = None,
+        explanation: str = "",
+        quiz: bool = False,
+        duration_days: int = 2,
+    ) -> int:
+        """Опрос или квиз: Bot API принимает 2-10 вариантов и вопрос до 300 знаков."""
+        payload: dict[str, Any] = {
+            "chat_id": chat_id,
+            "question": question[:300],
+            "options": json.dumps([{"text": o[:100]} for o in options[:10]], ensure_ascii=False),
+            "poll_type": "quiz" if quiz else "regular",
+            "is_anonymous": "true",
+        }
+        if quiz and correct_option_id is not None:
+            payload["correct_option_id"] = int(correct_option_id)
+            if explanation:
+                payload["explanation"] = explanation[:200]
+                payload["explanation_parse_mode"] = "HTML"
+        if not quiz and duration_days:
+            payload["open_period"] = min(int(duration_days) * 86400, 604800)
+        result = self.call("sendPoll", payload)
         return int(result.get("message_id") or 0)
 
     def get_me(self) -> dict[str, Any]:

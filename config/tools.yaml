@@ -1,0 +1,117 @@
+# Каталог бесплатных сервисов для мастер-классов.
+#
+# Принципы, которые зашиты в newswire/interactive.py:
+#  - лимиты НЕ берутся отсюда «на веру»: перед публикацией поднимается страница тарифов
+#    (поле pricing) и Gemini вытаскивает фактический бесплатный лимит из её текста;
+#  - если страницу тарифов не удалось прочитать, мастер-класс не публикуется, а просит человека;
+#  - ref — партнёрская ссылка. Пока media.referral_enabled: false, она не попадает в пост.
+#
+# Поля: id, name, url, pricing (можно не указывать — тогда url), does (что делает одной строкой),
+#        task (какую задачу читателя закрывает), tags, level (новичок/продвинутый), ref, note.
+
+tools:
+  - id: aistudio
+    name: "Google AI Studio"
+    url: "https://aistudio.google.com"
+    pricing: "https://ai.google.dev/gemini-api/docs/pricing"
+    does: "Веб-интерфейс к Gemini с бесплатными запросами и настройкой temperature"
+    task: "Быстро собрать и проверить промпт без установки чего-либо"
+    tags: ["текст", "промпты", "google"]
+    level: "новичок"
+
+  - id: gemini-app
+    name: "Gemini"
+    url: "https://gemini.google.com"
+    pricing: "https://gemini.google/subscriptions/"
+    does: "Чат-ассистент Google с поиском, кодом и генерацией картинок"
+    task: "Закрыть бытовую задачу: план, текст, картинка, саммари"
+    tags: ["чат", "поиск", "картинки"]
+    level: "новичок"
+
+  - id: groq
+    name: "Groq"
+    url: "https://console.groq.com"
+    pricing: "https://groq.com/pricing"
+    does: "API-доступ к открытым моделям с очень высокой скоростью"
+    task: "Подключить быструю модель к своему скрипту или боту"
+    tags: ["api", "разработка", "скорость"]
+    level: "продвинутый"
+
+  - id: openrouter
+    name: "OpenRouter"
+    url: "https://openrouter.ai"
+    pricing: "https://openrouter.ai/models?q=free"
+    does: "Один ключ и эндпоинт к десяткам моделей, включая бесплатные"
+    task: "Сравнить модели на одной задаче без регистрации у каждого вендора"
+    tags: ["api", "модели", "сравнение"]
+    level: "продвинутый"
+
+  - id: hf-spaces
+    name: "Hugging Face Spaces"
+    url: "https://huggingface.co/spaces"
+    pricing: "https://huggingface.co/pricing"
+    does: "Тысячи готовых веб-демо моделей: голос, видео, код, изображения"
+    task: "Попробовать модель до того, как ставить её локально"
+    tags: ["модели", "демо"]
+    level: "новичок"
+
+  - id: elevenlabs
+    name: "ElevenLabs"
+    url: "https://elevenlabs.io"
+    pricing: "https://elevenlabs.io/pricing"
+    does: "Генерация речи и клонирование голоса"
+    task: "Озвучить ролик или подкаст без диктора"
+    tags: ["голос", "видео"]
+    level: "новичок"
+
+  - id: suno
+    name: "Suno"
+    url: "https://suno.com"
+    does: "Песни и музыкальные фрагменты по текстовому описанию"
+    task: "Сделать джингл или фон для ролика за минуту"
+    tags: ["музыка", "видео"]
+    level: "новичок"
+
+  - id: krea
+    name: "Krea"
+    url: "https://www.krea.ai"
+    pricing: "https://www.krea.ai/pricing"
+    does: "Генерация и апскейл изображений, референсы в реальном времени"
+    task: "Быстро собрать визуал для презентации или карточки товара"
+    tags: ["картинки", "дизайн"]
+    level: "новичок"
+
+  - id: kling
+    name: "Kling"
+    url: "https://kling.ai"
+    does: "Генерация видео из текста и картинки"
+    task: "Сделать короткий видеоклип из одной фотографии"
+    tags: ["видео"]
+    level: "новичок"
+
+  - id: capcut
+    name: "CapCut"
+    url: "https://www.capcut.com"
+    pricing: "https://www.capcut.com/pricing"
+    does: "Монтаж с автосубтитрами, удаление фона и текстом в кадр"
+    task: "Собрать вертикальный ролик с субтитрами за 10 минут"
+    tags: ["видео", "монтаж"]
+    level: "новичок"
+
+  - id: perplexity
+    name: "Perplexity"
+    url: "https://www.perplexity.ai"
+    pricing: "https://www.perplexity.ai/pricing"
+    does: "Поиск с ответами и ссылками на источники"
+    task: "Собрать факты для статьи или коммерческого предложения"
+    tags: ["поиск", "исследование"]
+    level: "новичок"
+
+  - id: notion-ai
+    name: "Notion AI"
+    url: "https://www.notion.com/product/ai"
+    pricing: "https://www.notion.com/pricing"
+    does: "AI внутри заметок: саммари, черновики, таблицы"
+    task: "Привести рабочую базу в порядок без ручной рутины"
+    tags: ["работа", "текст"]
+    level: "новичок"
