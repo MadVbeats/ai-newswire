@@ -34,21 +34,19 @@ GitHub Trending                                                     (1 пост 
    `--dry-run` ничего не публикует, `--preview` пишет HTML-отчёт в `preview/run-*.html` — там очередь тем,
    черновики постов и статистика отсева. Это главный инструмент настройки качества: читай черновики,
    правь `config/prompts/write.md`.
-4. **В GitHub.** Создать **публичный** репозиторий (для публичных Actions бесплатны и не лимитированы по
-   минутам; секреты в нём не хранятся в открытом виде) и залить код:
+4. **GitHub (уже сделано 14.12.2026).** Репозиторий `https://github.com/MadVbeats/ai-newswire` создан,
+   код запушен, секреты `BOT_TOKEN`, `CHAT_ID`, `GOOGLE_API_KEY`, `ADMIN_CHAT_ID` загружены, рабочий цикл
+   проверен первым постом из облака. Обновление — обычный push:
 
    ```bat
-   git add -A && git commit -m "newswire: initial pipeline"
-   git remote add origin https://github.com/<user>/ai-newswire.git
-   git push -u origin main
+   git add -A && git commit -m "..." && git push origin main
    ```
 
-   В настройках репо: **Settings → Secrets and variables → Actions** добавить
-   `BOT_TOKEN`, `CHAT_ID`, `GOOGLE_API_KEY` (и по желанию `ADMIN_CHAT_ID`, `TELEGRAM_API_ID`,
-   `TELEGRAM_API_HASH`, `TELEGRAM_SESSION`, `REDDIT_CLIENT_ID`, `REDDIT_CLIENT_SECRET`).
-   **Settings → Actions → General → Workflow permissions → Read and write permissions** — иначе пайплайн
-   не сможет закоммитить состояние.
-5. **Actions → Newswire → Run workflow** (режим `run`) — первый боевой цикл. Дальше всё по крону.
+   Если создаёшь репозиторий заново: публичный (минуты Actions не лимитированы), в Settings → Secrets and
+   variables → Actions те же ключи, и Workflow permissions → **Read and write permissions**, иначе раннер
+   не сможет закоммитить `state/state.json`.
+5. **Actions → Newswire → Run workflow** (режим `run`) — проверка после каждого изменения конфига.
+   Дальше всё идёт по крону `*/30`.
 
 ## Команды
 
@@ -137,36 +135,42 @@ python -m newswire image --prompt "editorial illustration, a chip macro shot, da
 на холодную (веса 11 ГБ грузятся через RAM-офлоад), поэтому `media.image.timeout` стоит 1500 с, а в
 `--dry-run` генерация по умолчанию выключена (`media.dry_generate: false`).
 
-**Важно про Actions:** GitHub-раннер до `127.0.0.1:8001` не достанет, то есть генерация картинок работает
-только при локальном запуске. Для канала на Actions либо держи `media.image.generate: false` (тогда
-посты идут с фото источников), либо переноси исполнение на этот ПК (планировщик Windows), либо генерируй
-картинки через Gemini Image API — он доступен тому же ключу и не требует GPU.
+**Где это работает:** `127.0.0.1:8001` доступен только с этого ПК, поэтому в репозитории
+`media.image.generate: false` и облачные посты идут с фото/видео источника. Локально генерацию включает
+`config/settings.local.yaml` (файл в `.gitignore`). Через Gemini Image генерировать нельзя: на бесплатном
+ключе image-модели отключены на уровне тарифа (`429`, `limit: 0`).
 
-## Локальный запуск на Windows (рабочий режим)
+## Где исполняется: GitHub Actions (рабочий режим с 14.12.2026)
 
-Генерация обложек живёт на локальном ComfyUI, поэтому основной режим исполнения — этот ПК, а не Actions:
+Канал живёт на раннерах GitHub — ПК для публикаций не нужен и VPN тоже. Репозиторий
+`MadVbeats/ai-newswire`, публичный, секреты в Settings → Secrets and variables → Actions:
+`BOT_TOKEN`, `CHAT_ID`, `GOOGLE_API_KEY`, `ADMIN_CHAT_ID`.
+
+| Workflow | Расписание | Что делает |
+| --- | --- | --- |
+| `newswire.yml` | `*/30 * * * *` + ручной запуск с выбором режима | полный цикл; при `permissions: contents: write` коммитит `state/state.json` обратно |
+| `digest.yml` | `0 6 * * *` (09:00 МСК) | дайджест суток по опубликованным темам |
+
+Ручной запуск: Actions → Newswire → **Run workflow** → режим `run` / `dry` / `fetch` / `digest` /
+`doctor` / `status`. Артефакт `run-report` — HTML-отчёт последнего цикла.
+
+Локальный режим остаётся как опция для разработки и для генерации обложек:
 
 ```bat
 powershell -NoProfile -ExecutionPolicy Bypass -File tools\install_tasks.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File tools\install_tasks.ps1 -Remove
 ```
 
-Скрипт ставит две задачи планировщика:
+Ставятся две задачи: `ai-newswire-backend` (Freefield: ComfyUI :8188 → proxy :8189 → гейтвей :8001,
+`--lowvram`) и `ai-newswire-cycle` (цикл каждые 30 минут, лог в `logs\cycle.log`). Обе с `IgnoreNew`.
 
-| Задача | Когда | Что делает |
-| --- | --- | --- |
-| `ai-newswire-backend` | при входе в систему | поднимает Freefield: ComfyUI :8188 → proxy :8189 → гейтвей :8001 (`--lowvram`) |
-| `ai-newswire-cycle` | каждые 30 минут | `python -m newswire run`, лог в `logs\cycle.log` |
+**Важно:** не держи включёнными обе площадки одновременно. Состояние живёт в двух местах — на диске ПК и
+в репозитории, — и они расходятся: канал начнёт повторять темы. Для локальной работы либо отключай
+cron-запуски в Actions, либо убирай локальные задачи.
 
-Обе с политикой `IgnoreNew` — параллельных циклов не будет, даже если предыдущий ещё считает картинку.
-Проверить руками: `taskschd.msc`, либо `curl http://127.0.0.1:8001/health` (бэкенд) и
-`python -m newswire status -v` (очередь).
-
-Что из этого следует: нужен включённый VPN (до `api.telegram.org` и `generativelanguage.googleapis.com`
-с этой сети без него не дойти) и неспящий ПК в окна публикации 08:30–23:30 МСК. Если бэкенд лежит —
-цикл это видит (`doctor`, `pick_media`) и публикует пост с фото источника или текстом, а не падает.
-Полный перевод на Actions возможен, если заменить генерацию на Gemini Image API — тогда от локальной
-машины канал не зависит вовсе.
+Для локального запуска нужен VPN: с крымского провайдера `api.telegram.org` и
+`generativelanguage.googleapis.com` недоступны. Проверено 14.12 и на VDS в Москве — Google отвечает
+`User location is not supported`, поэтому вариант «переехать на свой сервер» с Gemini не работает.
 
 ## Состояние и откат
 
