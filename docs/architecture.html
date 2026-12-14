@@ -1,0 +1,217 @@
+<style>
+:root{color-scheme:dark;--bg:#0e1015;--card:#161a23;--card2:#1b2130;--line:#262d3d;--fg:#e9edf5;--mut:#8b97b3;
+--ai:#6ea8ff;--rule:#7fd6a4;--llm:#c89bff;--tg:#ffb454;--state:#5fd0c8;--warn:#ff8f8f}
+*{box-sizing:border-box}
+body{margin:0;padding:34px 20px;background:var(--bg);color:var(--fg);font:15px/1.6,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:1180px;margin:0 auto}
+h1{font-size:27px;margin:0 0 6px;letter-spacing:-.01em}
+h2{font-size:17px;margin:40px 0 14px;padding-bottom:8px;border-bottom:1px solid var(--line);color:#c9d6ef}
+.sub{color:var(--mut);margin:0 0 22px;font-size:14px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:20px 0}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.stat span{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut)}
+.stat b{font-size:24px;font-weight:600}
+.stat i{display:block;font-style:normal;font-size:12px;color:var(--mut);margin-top:4px}
+/* поток */
+.flow{display:flex;flex-direction:column;gap:0}
+.stage{display:grid;grid-template-columns:52px 1fr;gap:14px;align-items:start}
+.num{width:34px;height:34px;border-radius:50%;background:var(--card2);border:1px solid var(--line);
+display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;color:#cdd9f2}
+.body{background:var(--card);border:1px solid var(--line);border-left:3px solid var(--acc,var(--ai));
+border-radius:12px;padding:14px 16px;margin-bottom:10px}
+.body h3{margin:0 0 4px;font-size:15px;display:flex;flex-wrap:wrap;gap:8px;align-items:baseline}
+.file{font:12px/1.4 ui-monospace,"Cascadia Mono",Consolas,monospace;color:var(--mut)}
+.body p{margin:6px 0 0;font-size:14px;color:#c3cde0}
+.chip{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11px;background:#20293c;color:#a8c1ea;white-space:nowrap}
+.n{color:var(--fg);font-weight:600;font-variant-numeric:tabular-nums}
+.arrow{grid-column:2;color:var(--mut);font-size:18px;line-height:1;padding:2px 0 8px 18px}
+.s1{--acc:var(--ai)}.s2{--acc:var(--rule)}.s3{--acc:var(--rule)}.s4{--acc:var(--ai)}
+.s5{--acc:var(--llm)}.s6{--acc:var(--llm)}.s7{--acc:var(--tg)}.s8{--acc:var(--state)}
+table{width:100%;border-collapse:collapse;font-size:14px;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{background:#1b2130;color:#b9c7e4;font-size:12px;text-transform:uppercase;letter-spacing:.05em}
+tr:last-child td{border-bottom:0}
+code{background:#1b2130;padding:1px 6px;border-radius:6px;font:12.5px/1.5 ui-monospace,"Cascadia Mono",Consolas,monospace}
+.scroll{overflow-x:auto}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+.panel h3{margin:0 0 10px;font-size:14px;color:#c9d6ef}
+.panel ul{margin:0;padding-left:18px;font-size:14px;color:#c3cde0}
+.panel li{margin:6px 0}
+.leak{color:var(--warn)}
+.ok{color:var(--rule)}
+.funnel{display:flex;flex-direction:column;gap:6px;margin:10px 0 4px}
+.frow{display:grid;grid-template-columns:190px 1fr 70px;gap:10px;align-items:center;font-size:13px}
+.bar{height:22px;border-radius:6px;background:linear-gradient(90deg,#2c3a57,#3d5680)}
+.frow b{text-align:right;font-variant-numeric:tabular-nums;color:#cdd9f2}
+footer{margin-top:34px;padding-top:14px;border-top:1px solid var(--line);color:var(--mut);font-size:13px}
+</style>
+
+<div class="wrap">
+<h1>ai-newswire · как это устроено</h1>
+<p class="sub">Автоматический Telegram-канал <b>@neuronal_helper</b> (постит бот <b>@future_newsbot</b>).
+Проект <code>E:\projects\ai-newswire</code>, Python 3.12, исполняется на этом ПК по планировщику Windows.
+Схема по фактическому коду и данным <code>state/state.json</code> на 13.12.2026, 19:15.</p>
+
+<div class="stats">
+  <div class="stat"><span>Источников</span><b>44</b><i>38 RSS + HN + arXiv + HF×2 + GitHub</i></div>
+  <div class="stat"><span>Тем за цикл</span><b>1146</b><i>столько приносит один забор</i></div>
+  <div class="stat"><span>Постов сегодня</span><b>4</b><i>все с обложкой</i></div>
+  <div class="stat"><span>Запросов Gemini</span><b>26</b><i>за сутки, лимит 400</i></div>
+  <div class="stat"><span>В очереди</span><b>25</b><i>ждут своего слота</i></div>
+</div>
+
+<h2>Основной поток: один цикл = 8 стадий</h2>
+<div class="flow">
+
+  <div class="stage"><div class="num">1</div><div class="body s1">
+    <h3>Сбор <span class="file">fetch/__init__.py → rss.py · hn.py · arxiv.py · huggingface.py · github.py · reddit.py · telegram.py</span></h3>
+    <p>43 источника опрашиваются параллельно в <span class="n">8 потоков</span> с единым User-Agent
+    (<code>net.make_client</code>). Каждый фид изолирован: упал один — цикл продолжает, источник попадает в
+    <code>report.empty_sources</code> или <code>errors</code>. Из фида берутся заголовок, ссылка, аннотация,
+    дата, <span class="chip">og:image</span> и <span class="chip">media:content (видео)</span>.</p>
+    <p><b>Зачем:</b> чем шире вход, тем выше шанс поймать новость раньше пересказов. Цена — мусор, который
+    снимают следующие три стадии.</p>
+  </div></div><div class="arrow">↓</div>
+
+  <div class="stage"><div class="num">2</div><div class="body s2">
+    <h3>Дедупликация <span class="file">dedup.py · textutil.py</span></h3>
+    <p>Три уровня: канонический URL (сносим <code>utm_*</code>, <code>fbclid</code>, версии arXiv, youtu.be →
+    youtube), похожий заголовок (токены + нечёткое сравнение, порог <span class="n">52</span>) и совпадение
+    slug'а ссылки у разных изданий (<span class="n">0.7</span>). Работает индекс по токенам, поэтому перебор
+    не квадратичный. Один сюжет из пяти источников = одна тема, а пять перепечаток = <span class="chip">+сигнал
+    значимости</span>. Кластеры живут 72 часа в <code>state.clusters</code>.</p>
+    <p><b>Зачем:</b> повтор в новостном канале — главный дефект ленты, и его нельзя отдать только модели:
+    слишком дорог перебор.</p>
+  </div></div><div class="arrow">↓</div>
+
+  <div class="stage"><div class="num">3</div><div class="body s3">
+    <h3>Правила отсева <span class="file">prefilter.py + config/rules.yaml</span></h3>
+    <p>Без обращения к модели: возраст ≤ <span class="n">36 ч</span> (для первоисточников 96 ч),
+    <code>hard_block</code> (промо, вебинары, вакансии, крипто-токены, «how to watch», «low price»,
+    «top stories»), тематический гейт из четырёх групп (<code>ai · it · dev · gadgets</code>) — минимум одно
+    совпадение, а для «подборок/обзоров» (<code>soft_block</code>) — два и штраф <span class="n">18</span>
+    баллов приоритета. Отдельный гейт для arXiv.</p>
+    <p><b>Зачем:</b> срезать ~99% дешёвыми проверками, чтобы на скоринг шло ≤ <span class="n">120</span> тем,
+    а не тысяча.</p>
+  </div></div><div class="arrow">↓</div>
+
+  <div class="stage"><div class="num">4</div><div class="body s4">
+    <h3>Тексты статей <span class="file">body.py (trafilatura)</span></h3>
+    <p>Кандидатам докачивается полный текст страницы + <code>og:image</code> + <code>og:video</code>
+    (<span class="n">8 потоков</span>, обрезка до <code>body_chars: 6000</code>). Без полного текста модель
+    писала бы пост по одному заголовку — отсюда выдуманные цифры.</p>
+  </div></div><div class="arrow">↓</div>
+
+  <div class="stage"><div class="num">5</div><div class="body s5">
+    <h3>Оценка тем <span class="file">scoring.py · llm.py · prompts/score.md</span></h3>
+    <p>Gemini (<code>gemini-3.5-flash-lite</code>) ставит каждой теме балл <span class="n">0-100</span>
+    по рубрике, назначает категорию (<code>models / release / research / chips / gadgets / security /
+    business / dev / policy / tools</code>) и флаг <code>novel</code>. Запросы пачками по
+    <span class="n">16</span> тем; в запрос кладётся <code>recent</code> — заголовки опубликованного за 72 ч
+    и того, что уже в очереди. Ошибки пачки не валят цикл: после <span class="n">2</span> подряд
+    неудач скоринг прекращается, темы ждут следующий запуск.</p>
+    <p><b>Зачем два «мозга»:</b> дешёвая lite-модель оценивает сотни тем, дорогая full-модель пишет один пост.</p>
+  </div></div><div class="arrow">↓</div>
+
+  <div class="stage"><div class="num">6</div><div class="body s6">
+    <h3>Очередь и финальные повторы <span class="file">scoring.consolidate · pipeline._merge_queue</span></h3>
+    <p>Отдельный запрос на все отобранные темы: «что из этого — пересказ одного сюжета», потому что разные
+    издания формулируют одно событие разными словами и эвристика его не ловит. Прошедшие порог
+    (<code>publish_score_min: 62</code>) встают в <code>state.queue</code> по баллу, потолок
+    <span class="n">25</span> тем.</p>
+  </div></div><div class="arrow">↓</div>
+
+  <div class="stage"><div class="num">7</div><div class="body s7">
+    <h3>Пост и обложка <span class="file">writer.py · render.py · media.py · prompts/write.md · image.md</span></h3>
+    <p><code>gemini-3.5-flash</code> пишет пост на русском строго по переданному материалу; без
+    <code>confidence ≥ 0.6</code> тема не публикуется. <code>render.py</code> экранирует весь текст и сам
+    собирает HTML — разметку модели в пост не пускаем, абзац целиком не влезает — отбрасываем, а не режем
+    посреди мысли (лимит Telegram 1024 знака). Обложка: <b>видео из источника → фото из источника →
+    генерация Freefield → текст</b>.</p>
+  </div></div><div class="arrow">↓</div>
+
+  <div class="stage"><div class="num">8</div><div class="body s8">
+    <h3>Бюджет и отправка <span class="file">scheduler.py · publish.py · telegram_api.py · state.py</span></h3>
+    <p><code>scheduler</code> решает, можно ли слать сейчас: окно <span class="n">08:30-23:30 МСК</span>,
+    ≤ <span class="n">6</span> постов в сутки, пауза <span class="n">90</span> мин, ≤ <span class="n">1</span>
+    за цикл. Отсрочка — не ошибка: она пишется в <code>report.deferred</code>. <code>telegram_api</code> —
+    чистый Bot API (<code>sendPhoto / sendVideo / sendMessage</code>), при осечке с медиа пост уходит текстом.
+    Всё состояние — <code>state/state.json</code>: <code>seen · clusters · queue · published · counters ·
+    cursors · runs · llm</code>.</p>
+  </div></div>
+
+</div>
+
+<h2>Сквозная воронка одного цикла</h2>
+<div class="funnel">
+  <div class="frow"><span>собрали из 44 источников</span><div class="bar" style="width:100%"></div><b>1146</b></div>
+  <div class="frow"><span>уникальных сюжетов</span><div class="bar" style="width:70%"></div><b>15*</b></div>
+  <div class="frow"><span>прошли правила</span><div class="bar" style="width:42%"></div><b>9</b></div>
+  <div class="frow"><span>оценены Gemini</span><div class="bar" style="width:42%"></div><b>9</b></div>
+  <div class="frow"><span>встали в очередь</span><div class="bar" style="width:34%"></div><b>25</b></div>
+  <div class="frow"><span>опубликовано за цикл</span><div class="bar" style="width:6%"></div><b>1</b></div>
+</div>
+<p class="sub" style="margin-top:8px">* новых тем мало, потому что остальные 1131 уже в <code>state.seen</code> —
+первый запуск после установки проглотил бэклог в 120 тем, дальше оцениваются только прибывшие.</p>
+
+<h2>Что исполняется и где живёт</h2>
+<div class="cols">
+  <div class="panel"><h3>Планировщик Windows</h3><ul>
+    <li><b>ai-newswire-cycle</b> — каждые 30 мин, <code>tools\run_cycle.bat</code> → <code>python -m newswire run</code>, лог <code>logs\cycle.log</code></li>
+    <li><b>ai-newswire-backend</b> — при входе в систему, <code>tools\start_backend.bat</code></li>
+    <li>Обе с <code>IgnoreNew</code>: параллельных циклов нет, даже пока считается картинка</li>
+    <li>Снять всё: <code>tools\install_tasks.ps1 -Remove</code></li>
+  </ul></div>
+  <div class="panel"><h3>Внешние сервисы</h3><ul>
+    <li><b>Gemini API</b> — оценка + написание постов + промпт картинки. Один ключ, бесплатный тариф</li>
+    <li><b>Telegram Bot API</b> — публикация в канал, удаление, диагностика прав</li>
+    <li><b>Freefield / ComfyUI</b> — <code>:8188</code> ComfyUI → <code>:8189</code> proxy → <code>:8001</code> гейтвей, GTX 1660 6 ГБ, <code>--lowvram</code></li>
+    <li>VPN обязателен: без него <code>googleapis</code> и <code>api.telegram.org</code> недоступны</li>
+  </ul></div>
+  <div class="panel"><h3>Что чем управляется</h3><ul>
+    <li><code>config/sources.yaml</code> — источники, вес доверия, <code>official</code></li>
+    <li><code>config/rules.yaml</code> — гейты, стоп-слова, категории</li>
+    <li><code>config/settings.yaml</code> — пороги, бюджет публикаций, модели, медиа</li>
+    <li><code>config/prompts/*.md</code> — голос канала: score · write · dedup · digest · image</li>
+    <li><code>.env</code> — токены (в <code>.gitignore</code>)</li>
+  </ul></div>
+</div>
+
+<h2>Поведение при отказах (проверено в бою)</h2>
+<div class="scroll">
+<table>
+<thead><tr><th>Что сломалось</th><th>Что делает система</th><th>Чем кончается</th></tr></thead>
+<tbody>
+<tr><td class="leak">VPN лёг, Gemini недоступен</td><td>Ретраи с паузами, затем переход по цепочке запасных моделей, потом отказ по бюджету времени (150 с / 300 с на пост)</td><td class="ok">Очередь растёт, публикаций нет, тема не теряется — возвращается в начало очереди</td></tr>
+<tr><td class="leak">Дневной лимит запросов выбран</td><td><code>daily_request_cap: 400</code> останавливает скоринг до следующего дня</td><td class="ok">Ноль постов вместо платного овершота</td></tr>
+<tr><td class="leak">Модели дали обрезанный/битый JSON</td><td>Повтор на следующей модели, <code>extract_json</code> чистит markdown-обёртки</td><td class="ok">Пачка досчитана без человека</td></tr>
+<tr><td class="leak">Freefield не отвечает</td><td><code>gateway_alive</code> проверяется до запуска, генерация пропускается</td><td class="ok">Пост уходит с фото источника или текстом</td></tr>
+<tr><td class="leak">Фото/видео не скачались</td><td>Откат на отправку ссылкой, Telegram забирает сам; причина пишется в <code>media_note</code></td><td class="ok">Пост с обложкой либо текст, но не ошибка</td></tr>
+<tr><td class="leak">Один фид умер или переехал</td><td>Источник попадает в <code>empty_sources</code></td><td class="ok">Цикл продолжается, дыра видна в статусе</td></tr>
+<tr><td class="leak">Канал молчит > 12 ч</td><td>Алерт в <code>ADMIN_CHAT_ID</code></td><td class="ok">Проблема видна без заглядывания в логи</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>Рубрики, которые реально выдаёт канал</h2>
+<div class="scroll">
+<table>
+<thead><tr><th>Пост</th><th>Балл</th><th>Рубрика</th><th>Обложка</th></tr></thead>
+<tbody>
+<tr><td>12.12 22:22 · OpenAI представила GPT-6.3 Astra</td><td>92</td><td><span class="chip">#модели</span></td><td>текст (медиа-слоя ещё не было)</td></tr>
+<tr><td>13.12 02:41 · HashiCorp молчит об утечке 44 часа</td><td>85</td><td><span class="chip">#безопасность</span></td><td>фото из источника</td></tr>
+<tr><td>13.12 11:35 · Anthropic обновила оценку рисков</td><td>80</td><td><span class="chip">#исследования</span></td><td>фото из источника</td></tr>
+<tr><td>13.12 13:48 · Perplexity запустила командный режим</td><td>80</td><td><span class="chip">#модели</span></td><td>фото из источника</td></tr>
+<tr><td>13.12 15:47 · ИИ-бум удорожает ПК из-за дефицита памяти</td><td>82</td><td><span class="chip">#железо</span></td><td>фото из источника</td></tr>
+<tr><td>13.12 17:45 · В США предлагают KYC для скачивания моделей</td><td>82</td><td><span class="chip">#право</span></td><td>фото из источника</td></tr>
+</tbody>
+</table>
+</div>
+
+<footer>Модули: <code>pipeline.py</code> (оркестрация) · <code>fetch/</code> · <code>dedup</code> · <code>prefilter</code> ·
+<code>body</code> · <code>scoring</code> · <code>writer</code> · <code>render</code> · <code>media</code> ·
+<code>publish</code> · <code>scheduler</code> · <code>state</code> · <code>report</code> · <code>cli</code> ·
+<code>llm</code> · <code>telegram_api</code> · <code>net</code> · <code>textutil</code> · <code>config</code>.
+91 тест, ruff чисто. Команды: <code>run · fetch · doctor · publish · digest · image · status</code>.</footer>
+</div>

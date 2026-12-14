@@ -1,6 +1,8 @@
 __pycache__/
 *.pyc
 .env
+config/settings.local.yaml
+_deploy.tgz
 .venv/
 venv/
 state/*.tmp

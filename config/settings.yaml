@@ -64,11 +64,12 @@ media:
   timeout_http: 30
   keep_days: 3                     # файлы в media/ старее этого срока удаляются после запуска
   dry_generate: false              # генерировать ли картинки в --dry-run (на GPU это минуты)
-  # Генерация через Freefield (ComfyUI) на этой машине. Работает только при запущенном
-  # backend: python tools/local_backend.py serve D:\AI\freefield-comfy --port 8001 -- --lowvram
-  # Из GitHub Actions до этого порта достать нельзя — там генерация молча пропускается.
+  # Генерация обложек через Freefield (ComfyUI) возможна только на этом ПК: бэкенд слушает
+  # 127.0.0.1:8001 (tools/start_backend.bat), и из GitHub Actions до него не достать.
+  # Поэтому в репозитории генерация выключена, а локально её включает config/settings.local.yaml.
+  # Gemini Image API на бесплатном ключе недоступен (limit: 0), поэтому облачной генерации здесь нет.
   image:
-    generate: true
+    generate: false
     base_url: http://127.0.0.1:8001
     freefield_dir: D:\AI\freefield
     app: z-image                   # единственный image-app, веса которого лежат на 6 ГБ (FLUX Klein требует 17.8 ГБ)
