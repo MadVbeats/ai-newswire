@@ -124,7 +124,7 @@ GitHub Trending                                                     (1 пост 
 (`publishing`): окно по МСК, `daily_max` постов в сутки, `min_gap_minutes` между постами,
 `max_per_run` за запуск. Вне окна темы копятся в `queue` — утром у тебя не будет трёх одинаковых постов.
 
-`digest.yml` в 09:17 МСК шлёт дайджест суток по уже опубликованным темам.
+`digest-daily.yml` в 09:17 МСК шлёт дайджест суток по уже опубликованным темам.
 
 ## Медиа в постах
 
@@ -166,8 +166,8 @@ python -m newswire image --prompt "editorial illustration, a chip macro shot, da
 
 | Workflow | Расписание | Что делает |
 | --- | --- | --- |
-| `newswire.yml` | `17,47 * * * *` UTC + ручной запуск с выбором режима | полный цикл; при `permissions: contents: write` коммитит `state/state.json` обратно |
-| `digest.yml` | `17 6 * * *` UTC (09:17 МСК) | дайджест суток по опубликованным темам |
+| `newswire-cycle.yml` | `17,47 * * * *` UTC + ручной запуск с выбором режима | полный цикл; при `permissions: contents: write` коммитит `state/state.json` обратно |
+| `digest-daily.yml` | `17 6 * * *` UTC (09:17 МСК) | дайджест суток по опубликованным темам |
 
 Ручной запуск: Actions → Newswire → **Run workflow** → режим `run` / `dry` / `fetch` / `digest` /
 `doctor` / `status`. Артефакт `run-report` — HTML-отчёт последнего цикла.
@@ -252,6 +252,6 @@ newswire/
   scheduler.py    окна по МСК, дневной бюджет, пауза между постами
   llm.py          REST-клиент Gemini: JSON-режим, ретраи, дневной лимит запросов
 config/           sources.yaml, settings.yaml, rules.yaml, prompts/{score,write,digest}.md
-.github/workflows/newswire.yml (каждые 30 мин), digest.yml (09:17 МСК)
+.github/workflows/newswire-cycle.yml (каждые 30 мин), digest-daily.yml (09:17 МСК)
 state/state.json  состояние (обновляется роботом-коммитом)
 ```
