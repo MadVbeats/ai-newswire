@@ -173,6 +173,10 @@ class Gemini:
                 # «exceeded your current quota / check your plan» — суточный лимит модели на
                 # бесплатном тарифе. Пауза тут не помогает: уходим на следующую модель сразу.
                 return None, "next", self._detail(resp) or "квота модели исчерпана"
+            if resp.status_code in (429, 503) and self._overloaded(resp):
+                # «This model is currently experiencing high demand» — перегрузка у Google.
+                # Ждать 10+30+90 с на той же модели бессмысленно: сразу пробуем следующую.
+                return None, "next", self._detail(resp) or "модель перегружена"
             if resp.status_code == 400 and thinking:
                 # часть моделей (например lite) не принимает thinkingBudget — повторяем без него
                 log.info("Gemini %s: thinkingConfig отклонён, пробую без него", model)
@@ -180,7 +184,8 @@ class Gemini:
                 continue
             if resp.status_code == 429 or resp.status_code >= 500:
                 last_error = self._detail(resp) or f"HTTP {resp.status_code}"
-                self._sleep(attempt, resp=resp)
+                # спать дольше оставшегося бюджета нельзя, иначе deadline обходится самой паузой
+                self._sleep(attempt, resp=resp, cap=max(1.0, deadline - time.monotonic()))
                 attempt += 1
                 continue
             raise LLMError(f"Gemini {resp.status_code}: {resp.text[:300]}")
@@ -208,6 +213,15 @@ class Gemini:
         """Отличаем суточную квоту бесплатного тарифа от короткого rate limit."""
         text = cls._detail(resp).lower()
         return "exceeded your current quota" in text or "check your plan and billing" in text
+
+    @classmethod
+    def _overloaded(cls, resp: httpx.Response) -> bool:
+        """Перегрузка модели: ответ приходит то 429, то 503, и повтор на той же модели его не лечит."""
+        text = cls._detail(resp).lower()
+        return any(
+            marker in text
+            for marker in ("experiencing high demand", "is currently overloaded", "high demand", "capacity")
+        )
 
     def _sleep(self, attempt: int, resp: httpx.Response | None, cap: float = 120.0) -> None:
         delay = float(self.backoff[min(attempt, len(self.backoff) - 1)])

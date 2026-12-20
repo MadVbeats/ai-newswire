@@ -219,6 +219,34 @@ def test_rate_limit_still_retries_same_model(monkeypatch):
     assert len(calls) == 2 and slept
 
 
+def test_overloaded_model_switches_immediately(monkeypatch):
+    """«experiencing high demand» приходит то 429, то 503 — ждать на той же модели бессмысленно."""
+    slept: list[float] = []
+    monkeypatch.setattr("newswire.llm.time.sleep", lambda value: slept.append(value))
+    overload = {"error": {"message": "This model is currently experiencing high demand."}}
+    client, calls = make(
+        [overload, body('{"title": "x"}')],
+        statuses=[503, 200],
+        fallbacks={"write": ["gemini-backup"]},
+    )
+    assert client.json(system="s", user="u", task="write") == {"title": "x"}
+    assert len(calls) == 2 and slept == []
+
+
+def test_sleep_is_clamped_to_remaining_budget(monkeypatch):
+    """Пауза не имеет права съедать бюджет: при 3 с остатка спать 10 с нельзя."""
+    slept: list[float] = []
+    monkeypatch.setattr("newswire.llm.time.sleep", lambda value: slept.append(value))
+    client, _ = make(
+        [{"error": {"message": "transient"}}, body('{"items": []}')],
+        statuses=[503, 200],
+        call_budget=3,
+        backoff=[10, 30, 90],
+    )
+    client.json(system="s", user="u", task="score")
+    assert slept and slept[0] <= 3
+
+
 def test_missing_key_disables_client():
     client = Gemini("")
     assert client.enabled is False

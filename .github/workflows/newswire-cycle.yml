@@ -71,7 +71,9 @@ jobs:
           esac
 
       - name: Сохранить состояние
-        if: ${{ github.event.inputs.mode == '' || github.event.inputs.mode == 'run' || github.event.inputs.mode == 'digest' }}
+        # always(): при сбое шага «Цикл» (например, Gemini недоступен) состояние всё равно должно
+        # уезжать в репозиторий — иначе теряются seen и очередь, и следующий цикл пересчитывает то же
+        if: ${{ always() && (github.event.inputs.mode == '' || github.event.inputs.mode == 'run' || github.event.inputs.mode == 'digest') }}
         run: |
           git config user.name "newswire-bot"
           git config user.email "newswire-bot@users.noreply.github.com"
