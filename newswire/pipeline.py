@@ -307,6 +307,12 @@ def _drain_queue(
             }
         )
         now = sent_at + 1
+        if len(report.published) < budget and queue:
+            # два поста за запуск должны расходиться по времени в ленте, а не идти с одной минуты
+            gap_seconds = float(publish_cfg.get("intra_run_gap_seconds", 120))
+            if gap_seconds > 0:
+                log.info("пауза %.0f с перед следующим постом", gap_seconds)
+                time.sleep(gap_seconds)
     state.set_queue(queue)
 
 

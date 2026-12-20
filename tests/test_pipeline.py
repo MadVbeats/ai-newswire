@@ -150,11 +150,14 @@ def test_publishes_one_post_and_updates_state(patched, monkeypatch) -> None:
         return 7
 
     monkeypatch.setattr(pipeline, "publish_one", lambda *a, **k: fake_publish_one(*a, **k))
+    monkeypatch.setattr(pipeline.time, "sleep", lambda value: None)
     today_key = pipeline.day_key("Europe/Moscow", now)
     state.data["counters"] = {"day": today_key, "published_today": 0}
+    settings = make_settings()
+    settings.raw["publishing"]["max_per_run"] = 1  # этот тест — про одиночный пост и обновление состояния
     report = pipeline.run(
         state,
-        make_settings(),
+        settings,
         llm=FakeGemini(),
         tg=FakeTelegram(),
         chat_id="@chan",
@@ -236,6 +239,8 @@ def test_max_per_run_publishes_several_posts(patched, monkeypatch) -> None:
     """Пауза проверяется один раз за запуск, иначе max_per_run>1 молча не работал бы."""
     state, now = patched
     sent: list[str] = []
+    slept: list[float] = []
+    monkeypatch.setattr(pipeline.time, "sleep", lambda value: slept.append(value))
 
     def fake_publish_one(tg, st, item, post, *, chat_id, media, now):  # noqa: ARG001
         sent.append(item.uid)
@@ -247,10 +252,12 @@ def test_max_per_run_publishes_several_posts(patched, monkeypatch) -> None:
     state.data["counters"] = {"day": pipeline.day_key("Europe/Moscow", now), "published_today": 0}
     settings = make_settings()
     settings.raw["publishing"]["max_per_run"] = 2
+    settings.raw["publishing"]["intra_run_gap_seconds"] = 120
     report = pipeline.run(state, settings, llm=FakeGemini(), tg=FakeTelegram(), chat_id="@c", now=now)
     assert len(sent) == 2 and len(set(sent)) == 2  # два разных сюжета за один запуск
     assert len(report.published) == 2
     assert state.data["counters"]["published_today"] == 2
+    assert slept == [120]  # между постами одного запуска есть разнеска по времени
 
 
 def test_llm_usage_counter_accumulates(patched) -> None:
