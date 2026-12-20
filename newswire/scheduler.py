@@ -54,8 +54,14 @@ def in_window(dt: datetime, windows: list[tuple[int, int, int, int]]) -> bool:
     return False
 
 
-def publish_allowed(state_data: dict[str, Any], cfg: dict[str, Any], now_ts: float) -> tuple[bool, str]:
-    """Можно ли слать пост прямо сейчас: окно по времени, дневной лимит, пауза между постами."""
+def publish_allowed(
+    state_data: dict[str, Any], cfg: dict[str, Any], now_ts: float, *, check_gap: bool = True
+) -> tuple[bool, str]:
+    """Можно ли слать пост прямо сейчас: окно по времени, дневной лимит, пауза между постами.
+
+    check_gap=False используется для второго и последующего поста внутри одного запуска: иначе
+    собственная только что отправленная запись блокировала бы max_per_run > 1.
+    """
     windows = parse_windows(list(cfg.get("windows", [])))
     dt = datetime.fromtimestamp(now_ts, tz(str(cfg.get("tz", "Europe/Moscow"))))
     if not in_window(dt, windows):
@@ -67,7 +73,7 @@ def publish_allowed(state_data: dict[str, Any], cfg: dict[str, Any], now_ts: flo
         return False, f"дневной лимит {cfg.get('daily_max', 6)} исчерпан"
     gap = float(cfg.get("min_gap_minutes", 90)) * 60
     since = now_ts - float(state_data.get("last_publish_ts", 0) or 0)
-    if since < gap:
+    if check_gap and since < gap:
         # gap и since в секундах: без деления статус вводит в заблуждение («пауза 1242 мин» вместо 21)
         return False, f"пауза {int((gap - since) / 60)} мин до следующего поста"
     return True, "ok"

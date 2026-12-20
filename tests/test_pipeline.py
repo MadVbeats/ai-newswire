@@ -232,6 +232,27 @@ def test_scoring_stops_after_repeated_failures() -> None:
     assert sum("score:" in error for error in errors) == 2
 
 
+def test_max_per_run_publishes_several_posts(patched, monkeypatch) -> None:
+    """Пауза проверяется один раз за запуск, иначе max_per_run>1 молча не работал бы."""
+    state, now = patched
+    sent: list[str] = []
+
+    def fake_publish_one(tg, st, item, post, *, chat_id, media, now):  # noqa: ARG001
+        sent.append(item.uid)
+        st.data["counters"]["published_today"] = st.data["counters"].get("published_today", 0) + 1
+        st.data["last_publish_ts"] = now
+        return len(sent)
+
+    monkeypatch.setattr(pipeline, "publish_one", fake_publish_one)
+    state.data["counters"] = {"day": pipeline.day_key("Europe/Moscow", now), "published_today": 0}
+    settings = make_settings()
+    settings.raw["publishing"]["max_per_run"] = 2
+    report = pipeline.run(state, settings, llm=FakeGemini(), tg=FakeTelegram(), chat_id="@c", now=now)
+    assert len(sent) == 2 and len(set(sent)) == 2  # два разных сюжета за один запуск
+    assert len(report.published) == 2
+    assert state.data["counters"]["published_today"] == 2
+
+
 def test_llm_usage_counter_accumulates(patched) -> None:
     """Без счётчика дневный лимит запросов Gemini никогда не наступает."""
     state, now = patched

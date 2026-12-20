@@ -254,13 +254,16 @@ def _drain_queue(
     queue = state.queue
     budget = int(publish_cfg.get("max_per_run", 1))
     drafts_limit = 3 if dry_run else budget
+    gap_checked = False
     while queue and len(report.published) < budget and len(report.drafts) < drafts_limit:
         if not force and not dry_run:
-            allowed, reason = publish_allowed(state.data, publish_cfg, now)
+            # пауза проверяется один раз за запуск: иначе первый же пост заблокировал бы второй
+            allowed, reason = publish_allowed(state.data, publish_cfg, now, check_gap=not gap_checked)
             if not allowed:
                 report.deferred = reason
                 log.info("публикация отложена: %s", reason)
                 break
+            gap_checked = True
         item = queue.pop(0)
         post, refusal = write_post(llm, item, llm_cfg, pipeline_cfg, footer=str(publish_cfg.get("footer", "")))
         if post is None:
